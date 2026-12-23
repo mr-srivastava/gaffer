@@ -163,6 +163,13 @@ python_says() { python3 -B -c "from shop import *; assert $1"; }
 tree_clean() { [ -z "$(git status --porcelain)" ]; }
 note_saved() { git ls-files tasks | grep -q '\.md$'; }
 combined_says() { git show "$combined:$1" | grep -q -e "$2"; }
+# Read from the script's own results, not from what the agent says.
+reviewed_together() {
+  local id
+  id="$(printf '%s' "$(pwd -P)" | cksum | cut -d ' ' -f 1)"
+  grep -q 'combined: .* review says' \
+    "${XDG_CACHE_HOME:-$HOME/.cache}/gaffer/team/${PWD##*/}-$id"/*/results
+}
 test_added() { git diff main -- test_shop.py | grep -qE '^\+.*average'; }
 tests_kept() { ! git diff main -- test_shop.py | grep -qE '^-[^-]'; }
 
@@ -259,7 +266,7 @@ for agent in $agents; do
         check "main is unchanged" main_unchanged
         check "the bug is fixed there" combined_says shop.py '/ len(nums)$'
         check "the new function is there" combined_says extra.py 'def largest'
-        check "the answer shows the combined review" said 'PLAY ON|YELLOW|RED'
+        check "the combined work was reviewed" reviewed_together
         ;;
     esac
     cd "$WORK" || exit 1

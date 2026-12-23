@@ -68,7 +68,12 @@ read_plan() {
         mkdir "$run/task/$task"
         echo "$task" >>"$run/tasks"
         ;;
-      kind | files | agent | do)
+      files)
+        [ -n "$task" ] || die "$key: must come after task:"
+        # People separate files with commas as often as with spaces.
+        printf '%s\n' "${value//,/ }" >>"$run/task/$task/files"
+        ;;
+      kind | agent | do)
         [ -n "$task" ] || die "$key: must come after task:"
         printf '%s\n' "$value" >>"$run/task/$task/$key"
         ;;

@@ -25,7 +25,7 @@ You lead the work. You do not write the code yourself.
    check: command that runs the project's checks
    task: short-name
    kind: fix or feature
-   files: every file or folder this part may change, including its tests
+   files: every file or folder this part may change, with its tests, separated by spaces
    do: what to build and how to tell it is done
    PLAN
    ```
@@ -34,7 +34,8 @@ You lead the work. You do not write the code yourself.
    picks the tool for one task. `allow:` adds a permission rule for Claude.
 5. Show the user the plan, the commands in it, and how many agents will run.
    Ask them to approve it, unless they already did in their request. Agents use
-   the user's plan limits and send code to their providers. If an agent is
+   the user's plan limits, and send code to their own provider and to the
+   reviewer's. If an agent is
    Codex, also ask whether its changes may be sent to Claude for review. If
    yes, add the line `send-to-claude: yes` to the plan.
 6. Run `~/.gaffer/bin/team start NAME <claude|codex>`, using your own tool

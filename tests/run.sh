@@ -220,6 +220,14 @@ check "and names the verdict" yes "$(has 'review says PLAY ON' "$WORK/out")"
 check "clean removes the worktrees" 0 "$(tm clean good)"
 check "and keeps the branches" yes "$(git rev-parse -q --verify team/good/first >/dev/null && echo yes)"
 
+new_app "$WORK/app3"
+check "commas do not hide a shared file" 1 "$(plan commas 'a.txt, x.txt')"
+check "a comma-separated list is accepted" 0 "$(plan commas2 'b.txt, c.txt')"
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+tm start commas2 claude >/dev/null
+check "and its files are recognised" 0 "$(tm check commas2)"
+
 new_app "$WORK/app2"
 plan bad 'b.txt' >/dev/null
 # The test passes without the fix, and the second agent leaves its own files.

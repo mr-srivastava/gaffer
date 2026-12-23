@@ -1,25 +1,24 @@
 # gaffer
 
-A portable setup for working with coding agents (Claude Code and Codex): a few
-default opinions, five workflows, and a project template.
+**One agent writes the code. The other one checks it.**
+
+gaffer is a small set of workflows for Claude Code and Codex. You discuss,
+investigate, build and review with the same rules in either tool, from any
+project. You stay in charge of merging.
+
+```
+/build fix: the export button does nothing on large reports
+```
+
+That creates a branch, runs your checks, writes a failing test, fixes the bug,
+has the other agent review the change and leaves the branch for you to read.
 
 This is v0.2, an early experiment. Expect it to change.
 
-## The football terms
+## Start
 
-| Term            | Meaning                               | Where                              |
-| --------------- | ------------------------------------- | ---------------------------------- |
-| Manager         | You                                   |                                    |
-| Players         | The coding agents                     |                                    |
-| Playing style   | Your default opinions                 | `playing-style.md`                 |
-| Tactical tweaks | Your personal overrides               | `tactical-tweaks.md` (not in git)  |
-| Set pieces      | Repeatable workflows, written as skills | `set-pieces/`                    |
-| Referee         | The second agent that reviews         | `bin/referee`                      |
-| Red, yellow     | Must fix, worth fixing                |                                    |
-| Play on         | No problems found                     |                                    |
-| Released        | Opinions that were dropped            | `released.md`                      |
-
-## Install
+You need macOS, git, and Claude Code or Codex signed in. A review by the other
+agent needs both.
 
 ```bash
 git clone https://github.com/mr-srivastava/gaffer.git
@@ -29,10 +28,66 @@ git clone https://github.com/mr-srivastava/gaffer.git
 ./gaffer/install.sh
 ```
 
-This links `~/.gaffer` to the clone, and each set piece into
-`~/.claude/skills` and `~/.agents/skills`. It skips any name already taken and
-prints a warning. To move the clone, uninstall first, move it, then install
-again.
+Or paste this into an agent you already use:
+
+```text
+Clone https://github.com/mr-srivastava/gaffer into ~/gaffer. Read install.sh,
+tell me what it will link, and run it after I agree.
+```
+
+Then open a new session in any project and type `/brainstorm` in Claude Code or
+`$brainstorm` in Codex.
+
+## Why
+
+An agent that reviews its own work tends to agree with itself. An agent with no
+standing rules skips the failing test, or says "done" without showing you why.
+And what you teach one tool, the other never hears.
+
+gaffer keeps your rules in one file that both tools read, and gets a second
+opinion from the one that did not write the code.
+
+## The workflows
+
+| Say | What happens | Changes your project |
+| --- | --- | --- |
+| `/brainstorm <idea>` | Gives 2 or 3 options and recommends one | No |
+| `/investigate <problem>` | Finds the cause and shows the evidence | No |
+| `/build <task>` | Builds a feature or fixes a bug, then gets it reviewed | On a new branch |
+| `/refactor <task>` | Restructures code without changing behavior | On a new branch |
+| `/referee [base]` | Reviews the current branch | No |
+
+Codex uses `$` in place of `/`. Workflows run only when you call them. Add
+limits such as "Claude only", "Codex only" or "no tests".
+
+```
+you:  idea or bug
+        |
+        v
+brainstorm / investigate      no changes
+        |
+        v
+build / refactor              new branch, checks, commits
+        |
+        v
+referee (the other agent)     PLAY ON, YELLOW or RED
+        |
+        v
+you:  read, merge, push
+```
+
+## What it may touch
+
+- `build` and `refactor` create a branch, commit to it and save a note in
+  `tasks/`. They stop if you have uncommitted work.
+- No workflow merges, pushes or deploys.
+- **A review sends your code to the reviewer's provider and uses that plan's
+  limits.** [What is sent and what is left out](docs/referee.md).
+- These are written instructions, not locks. Only the referee's read-only
+  reviewer is enforced by the tools. Claude Code also blocks its editing tools
+  for the first turn of `brainstorm`, `investigate` and `referee`.
+- `install.sh` only adds links: `~/.gaffer`, and one for each workflow in
+  `~/.claude/skills` and `~/.agents/skills`. It skips any name already taken.
 
 To remove the links:
 
@@ -40,67 +95,39 @@ To remove the links:
 ./gaffer/install.sh --uninstall
 ```
 
-## The loop
+To move the clone, uninstall first, move it, then install again.
 
-Start in Claude Code or Codex, from any project. Each step is optional.
+## Make it yours
 
-1. **brainstorm** an idea. It changes no files.
-2. **investigate** a problem. It changes no project files.
-3. **build** or **refactor** on a new branch. It runs your checks, has the
-   other agent review, and saves a note in `tasks/`.
-4. **referee** the branch again whenever you like.
-5. You read the branch, then merge and push it yourself.
+The default opinions are in [playing-style.md](playing-style.md). Run tests
+first, write a failing test for a bug, show evidence, and so on.
 
-Type `/name` in Claude Code or `$name` in Codex. They run only when you call
-them.
-
-```
-/brainstorm how should we cache search results?
-/investigate the export button does nothing on large reports
-/build add a --json flag to the status command. Claude only
-/refactor split the config loader into smaller functions
-/referee main
-```
-
-You can add limits such as "Claude only", "Codex only" or "no tests".
-
-## The referee
-
-`bin/referee <claude|codex> [base-branch]` reviews everything changed since the
-base branch, including uncommitted and new files. It needs macOS.
-
-- **It sends your code to the reviewer's provider and uses that plan's
-  limits.** That covers the diff and any project files the reviewer reads.
-- The reviewer works on a temporary copy of the project that leaves out ignored
-  files, `.env` files, keys and other likely secrets. This check goes by file
-  name and known key formats, so it can miss things. Do not rely on it for
-  secrets kept in ordinary files.
-- It cannot write: Claude gets only read tools, and Codex a read-only
-  permission profile.
-- Exit codes: 0 PLAY ON, 10 YELLOW, 20 RED. Anything else means nothing was
-  reviewed.
-- A review by the same tool that wrote the code is not independent.
-- In Codex, approve running it outside the sandbox. It needs network access.
-
-The other workflows block file editing only partly: Claude Code blocks its
-editing tools for one turn, and everything else relies on written instructions.
-
-## Three ways to use it
-
-1. **As is.** Install and use the default playing style.
+1. **As is.** Install and use them.
 2. **With tweaks.** Copy `tactical-tweaks.example.md` to `tactical-tweaks.md`
-   and override opinions by name. A project's `AGENTS.md` overrides both.
-3. **Forked.** Fork the repo and rewrite the playing style as your own.
+   and override opinions by name.
+3. **Forked.** Fork the repo and rewrite them as your own.
 
-## In your projects
-
-Start from `project-template/AGENTS.md`. If a project already uses
-`CLAUDE.md`, add this line to it so Claude Code reads `AGENTS.md`:
+A project's `AGENTS.md` wins over both. Start one from
+[project-template/AGENTS.md](project-template/AGENTS.md). If a project already
+uses `CLAUDE.md`, add this line to it so Claude Code reads `AGENTS.md`:
 
 ```
 @AGENTS.md
 ```
 
+## The football terms
+
+You are the manager. The agents are your players.
+
+| Term | Meaning | Where |
+| --- | --- | --- |
+| Playing style | Default opinions | `playing-style.md` |
+| Tactical tweaks | Your overrides, not in git | `tactical-tweaks.md` |
+| Set pieces | Workflows | `set-pieces/` |
+| Referee | The reviewing agent | `bin/referee` |
+| Play on, yellow, red | No problems, worth fixing, must fix | |
+| Released | Opinions that were dropped | `released.md` |
+
 ## License
 
-MIT. See `LICENSE`.
+[MIT](LICENSE)

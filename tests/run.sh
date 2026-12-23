@@ -143,7 +143,9 @@ rm "$bin/betterleaks"
 for tool in betterleaks gitleaks; do
   real="$(command -v "$tool")" || { echo "skip $tool: not installed"; continue; }
   ln -s "$real" "$bin/$tool"
-  check "$tool: review still runs" 0 "$(ref codex 'RESULT: PLAY ON\n')"
+  code="$(ref codex 'RESULT: PLAY ON\n')"
+  [ "$code" = 0 ] || sed 's/^/     /' "$WORK/out"
+  check "$tool: review still runs" 0 "$code"
   check "$tool: password is not sent" no "$(has MARK-PASSWORD "$SEEN/prompt")"
   check "$tool: password file is not copied" no "$(has conf.txt "$SEEN/files")"
   check "$tool: it is listed as not reviewed" yes "$(has conf.txt "$WORK/out")"

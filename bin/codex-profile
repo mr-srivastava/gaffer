@@ -1,10 +1,25 @@
 # shellcheck shell=bash
 # The read limits for a Codex reviewer. Sourced by referee and the tests.
 
+# codex_native PROGRAM
+# Prints the program that Codex restarts. An npm install starts with a script,
+# and the real program is in a package beside it.
+codex_native() {
+  case "$1" in
+    (*/codex/bin/codex.js)
+      find "${1%/codex/bin/codex.js}" -type f -path '*/vendor/*/bin/codex' | head -n 1
+      ;;
+    (*) printf '%s\n' "$1" ;;
+  esac
+}
+
 # codex_filesystem LINK PROGRAM
 # Prints the filesystem table: read the working folder, plus the folders that
-# hold the codex program, which Codex restarts inside its own sandbox.
+# hold the codex program, which Codex restarts inside its own sandbox. For npm,
+# that is the folder that holds all the @openai packages.
 codex_filesystem() {
+  local folder="${2%/*}"
+  case "$2" in (*/codex/bin/codex.js) folder="${2%/codex/bin/codex.js}" ;; esac
   printf '{":minimal"="read",":slash_tmp"="deny",":workspace_roots"={"."="read"},"%s"="read","%s"="read"}' \
-    "${2%/*}" "${1%/*}"
+    "$folder" "${1%/*}"
 }

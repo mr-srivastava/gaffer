@@ -58,6 +58,6 @@ check "a file under /tmp cannot be read" "$(blocked "cat '$under_tmp'")"
 boxed 'echo x > made.txt' >/dev/null
 check "nothing can be written" "$([ -e "$copy/made.txt" ] && echo no || echo yes)"
 check "codex can restart itself" \
-  "$(boxed "'$link' --version" | grep -q '^codex' && echo yes || echo no)"
+  "$(boxed "'$(codex_native "$program")' --version" | grep -q '^codex' && echo yes || echo no)"
 
 exit "$failed"

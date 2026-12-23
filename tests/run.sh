@@ -49,6 +49,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 cat >"$SEEN/prompt"
+echo "$copy" >"$SEEN/copy"
 (cd "$copy" && find . -type f) >"$SEEN/files"
 sleep "${FAKE_SLEEP:-0}"
 printf '%b' "$FAKE_REPLY" >"$reply"
@@ -89,7 +90,7 @@ mkdir "$SEEN"
 export SEEN
 # ref REVIEWER REPLY: prints the exit code. Scanners are not on this PATH.
 ref() {
-  PATH="$bin:/usr/bin:/bin" FAKE_REPLY="$2" "$REPO/bin/referee" "$1" main >"$WORK/out" 2>&1
+  PATH="$bin:/usr/bin:/bin" XDG_CACHE_HOME="$WORK/cache" FAKE_REPLY="$2" "$REPO/bin/referee" "$1" main >"$WORK/out" 2>&1
   echo $?
 }
 
@@ -110,6 +111,21 @@ check ".env is not sent" no "$(has MARK-ENV "$SEEN/prompt")"
 check "a known key is not sent" no "$(has MARK-KEY "$SEEN/prompt")"
 check ".serena is not sent" no "$(has MARK-SERENA "$SEEN/prompt")"
 check "key file is not copied" no "$(has key.txt "$SEEN/files")"
+if expected="$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null)"; then
+  expected="$(cd "$expected" && pwd -P)"
+else
+  expected="$(cd "$WORK/cache/gaffer" && pwd -P)"
+fi
+copy="$(cat "$SEEN/copy")"
+# Parentheses on both sides of a pattern keep bash 3.2 happy.
+in_expected() {
+  case "$copy" in
+    ("$expected"/referee.*) echo yes ;;
+    (*) echo "$copy" ;;
+  esac
+}
+check "the copy is in the expected folder" yes "$(in_expected)"
+check "the copy is removed afterwards" no "$([ -e "$copy" ] && echo yes || echo no)"
 
 if command -v timeout >/dev/null || command -v gtimeout >/dev/null; then
   check "slow reviewer is stopped" 1 \

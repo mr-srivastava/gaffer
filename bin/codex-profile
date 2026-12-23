@@ -1,0 +1,10 @@
+# shellcheck shell=bash
+# The read limits for a Codex reviewer. Sourced by referee and the tests.
+
+# codex_filesystem LINK PROGRAM
+# Prints the filesystem table: read the working folder, plus the folders that
+# hold the codex program, which Codex restarts inside its own sandbox.
+codex_filesystem() {
+  printf '{":minimal"="read",":slash_tmp"="deny",":workspace_roots"={"."="read"},"%s"="read","%s"="read"}' \
+    "${2%/*}" "${1%/*}"
+}

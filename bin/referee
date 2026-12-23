@@ -1,11 +1,15 @@
 #!/bin/bash
-# Reviews everything changed since a base branch. Works with bash 3.2 on macOS.
+# Reviews everything changed since a base branch. Works with bash 3.2, on macOS and Linux.
 # Usage: referee <claude|codex> [base-branch]
 # Exit codes: 0 PLAY ON, 10 YELLOW, 20 RED, anything else means no review.
 # REFEREE_TIMEOUT sets the time limit for the reviewer in seconds (default 600).
 set -eu -o pipefail
 
 die() { echo "referee error: $*" >&2; exit 1; }
+
+here="$(cd "$(dirname "$0")" && pwd -P)"
+# shellcheck source=bin/codex-profile
+. "$here/codex-profile"
 
 [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: referee <claude|codex> [base-branch]"
 reviewer="$1"
@@ -48,8 +52,12 @@ fi
 case "$base" in -*) die "bad base branch: $base" ;; esac
 start="$(git merge-base "$base" HEAD 2>/dev/null)" || die "cannot compare with base branch: $base"
 
-# Not under /tmp, which the reviewer is not allowed to read.
-tmp="$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || echo "${TMPDIR:-/tmp}/")"
+# The copy must not be under /tmp, which the reviewer is not allowed to read.
+# macOS has a private temporary folder. Elsewhere, use the user's cache folder.
+if ! tmp="$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null)"; then
+  tmp="${XDG_CACHE_HOME:-$HOME/.cache}/gaffer"
+  mkdir -p "$tmp" || die "cannot create $tmp"
+fi
 work="$(mktemp -d "${tmp%/}/referee.XXXXXX")" || die "cannot create a temporary folder"
 trap 'rm -rf "$work"' EXIT
 work="$(cd "$work" && pwd -P)"
@@ -229,7 +237,7 @@ case "$reviewer" in
     ${limit[@]+"${limit[@]}"} codex exec --ephemeral --ignore-user-config --ignore-rules --strict-config \
       --skip-git-repo-check -C "$work/snapshot" \
       -c 'default_permissions="referee"' \
-      -c 'permissions.referee.filesystem={":minimal"="read",":slash_tmp"="deny",":workspace_roots"={"."="read"},"'"${program%/*}"'"="read","'"${link%/*}"'"="read"}' \
+      -c "permissions.referee.filesystem=$(codex_filesystem "$link" "$program")" \
       -c 'permissions.referee.network.enabled=false' \
       -c 'web_search="disabled"' -c 'project_doc_max_bytes=0' \
       --disable apps --disable plugins --disable multi_agent --disable hooks \

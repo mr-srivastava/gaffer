@@ -6,7 +6,12 @@
 
 The first argument is the reviewer. It reviews everything changed since the
 base branch, including uncommitted and new files. Without a base branch it uses
-the remote's default branch, then `main` or `master`. It needs macOS.
+the remote's default branch, then `main` or `master`.
+
+It works on macOS and Linux. On Linux, the Codex sandbox needs `bubblewrap`, and
+some systems, Ubuntu among them, must be set to allow unprivileged user
+namespaces. Linux support is new: CI checks the Codex read limits there, but no
+real review has been run on Linux with either tool.
 
 ## What is sent
 

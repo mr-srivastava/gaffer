@@ -17,8 +17,9 @@ This is v0.3, an early experiment. Expect it to change.
 
 ## Start
 
-You need macOS, git, and Claude Code or Codex signed in. A review by the other
-agent needs both.
+You need macOS or Linux, git, and Claude Code or Codex signed in. A review by
+the other agent needs both. Linux support is new: CI tests it, but no real
+review has been run there.
 
 ```bash
 git clone https://github.com/mr-srivastava/gaffer.git

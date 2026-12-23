@@ -142,19 +142,35 @@ for tool in betterleaks gitleaks; do
   fi
 done
 if [ -n "$scanner" ]; then
-  (cd "$work" && "$scanner" dir --no-banner --log-level error --exit-code 0 \
-    --ignore-gitleaks-allow --report-format json --report-path "$work/report.json" \
-    snapshot >"$work/log" 2>&1 &&
-    mv report.json snapshot.json &&
-    "$scanner" dir --no-banner --log-level error --exit-code 0 \
-      --ignore-gitleaks-allow --report-format json --report-path "$work/report.json" \
-      diffs >"$work/log" 2>&1) || {
-    tail -n 20 "$work/log" >&2
-    die "$scanner failed, nothing was sent for review"
+  # Betterleaks 2 has a different command line from Betterleaks 1 and Gitleaks.
+  case "$("$scanner" --help 2>&1 || true)" in
+    (*--no-allow-signatures*) new_style=1 ;;
+    (*) new_style="" ;;
+  esac
+  # scan FOLDER REPORT, run inside $work so that reported paths start with FOLDER
+  scan() {
+    if [ -n "$new_style" ]; then
+      "$scanner" --silent --log-level error --exit-code 0 --no-allow-signatures \
+        -o "$work/$2" "$1"
+    else
+      "$scanner" dir --no-banner --log-level error --exit-code 0 \
+        --ignore-gitleaks-allow --report-format json --report-path "$work/$2" "$1"
+    fi
   }
-  [ -f "$work/report.json" ] || die "$scanner wrote no report, nothing was sent for review"
-  sed -n 's/^ *"File": *"\(.*\)",\{0,1\}$/\1/p' "$work/snapshot.json" "$work/report.json" |
+  for folder in snapshot diffs; do
+    (cd "$work" && scan "$folder" "$folder.json") >"$work/log" 2>&1 || {
+      tail -n 20 "$work/log" >&2
+      die "$scanner failed, nothing was sent for review"
+    }
+    [ -f "$work/$folder.json" ] || die "$scanner wrote no report, nothing was sent for review"
+  done
+  sed -En 's/^ *"(File|path)": *"(.*)",{0,1}$/\2/p' "$work/snapshot.json" "$work/diffs.json" |
     sed -e "s|^$work/||" -e 's|^\./||' | sort -u >"$work/flagged"
+  # A finding with no readable file name means the report format has changed.
+  if [ ! -s "$work/flagged" ] &&
+    grep -qE '"(RuleID|rule_id)"' "$work/snapshot.json" "$work/diffs.json"; then
+    die "cannot read the report from $scanner, nothing was sent for review"
+  fi
   # An escaped name cannot be matched to a file, so do not guess.
   if grep -q '[\]' "$work/flagged"; then
     die "$scanner flagged a file with an unusual name, nothing was sent for review"

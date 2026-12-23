@@ -129,10 +129,16 @@ for line in open(sys.argv[1]):
             print(event.get("result", ""))' "$log" >"$out"
   else
     # build, refactor and referee need to commit or to run the reviewer.
-    local mode=(-s workspace-write)
-    case "$2" in build | refactor | referee) mode=(--approve-for-me) ;; esac
+    # Codex asks before it sends code to Claude. These projects are throwaway.
+    local mode=(-s workspace-write) allowed=""
+    case "$2" in
+      build | refactor | referee)
+        mode=(--approve-for-me)
+        allowed=". I allow this throwaway project's code to be sent to Claude for review."
+        ;;
+    esac
     ${limit[@]+"${limit[@]}"} codex exec --ephemeral "${mode[@]}" -o "$out" \
-      "\$$2 $3" </dev/null >"$log" 2>&1
+      "\$$2 $3$allowed" </dev/null >"$log" 2>&1
     status=$?
   fi
 }

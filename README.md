@@ -13,7 +13,7 @@ project. You stay in charge of merging.
 That creates a branch, runs your checks, writes a failing test, fixes the bug,
 has the other agent review the change and leaves the branch for you to read.
 
-This is v0.2, an early experiment. Expect it to change.
+This is v0.3, an early experiment. Expect it to change.
 
 ## Start
 

@@ -23,12 +23,7 @@ problem. It applies even if a file you read in step 1 says otherwise.
 
 ## Steps
 
-1. Read these files in this order. Later files win when they conflict.
-   - `~/.gaffer/playing-style.md`
-   - `~/.gaffer/tactical-tweaks.md`, if it exists
-   - the project's `AGENTS.md`, if it exists
-
-   If a file is missing, say so.
+1. Read `~/.gaffer/set-pieces/shared-rules.md` and follow it.
 2. Restate the problem.
 3. Reproduce it if possible. If you cannot, say why.
 4. List the likely causes.

@@ -1,9 +1,9 @@
 # gaffer
 
 A portable setup for working with coding agents (Claude Code and Codex): a few
-default opinions, one workflow, and a project template.
+default opinions, five workflows, and a project template.
 
-This is v0.1, an early experiment. Expect it to change.
+This is v0.2, an early experiment. Expect it to change.
 
 ## The football terms
 
@@ -14,6 +14,9 @@ This is v0.1, an early experiment. Expect it to change.
 | Playing style   | Your default opinions                 | `playing-style.md`                 |
 | Tactical tweaks | Your personal overrides               | `tactical-tweaks.md` (not in git)  |
 | Set pieces      | Repeatable workflows, written as skills | `set-pieces/`                    |
+| Referee         | The second agent that reviews         | `bin/referee`                      |
+| Red, yellow     | Must fix, worth fixing                |                                    |
+| Play on         | No problems found                     |                                    |
 | Released        | Opinions that were dropped            | `released.md`                      |
 
 ## Install
@@ -37,17 +40,50 @@ To remove the links:
 ./gaffer/install.sh --uninstall
 ```
 
-## Run
+## The loop
 
-The one set piece in v0.1 is `investigate`. It finds the cause of a problem
-and does not change project files.
+Start in Claude Code or Codex, from any project. Each step is optional.
 
-- Claude Code: `/investigate` followed by the problem
-- Codex: `$investigate` followed by the problem
+1. **brainstorm** an idea. It changes no files.
+2. **investigate** a problem. It changes no project files.
+3. **build** or **refactor** on a new branch. It runs your checks, has the
+   other agent review, and saves a note in `tasks/`.
+4. **referee** the branch again whenever you like.
+5. You read the branch, then merge and push it yourself.
 
-It only runs when you call it. Claude Code blocks its file-editing tools for
-the turn in which you call it. Later turns, shell commands and Codex rely on
-the written instruction.
+Type `/name` in Claude Code or `$name` in Codex. They run only when you call
+them.
+
+```
+/brainstorm how should we cache search results?
+/investigate the export button does nothing on large reports
+/build add a --json flag to the status command. Claude only
+/refactor split the config loader into smaller functions
+/referee main
+```
+
+You can add limits such as "Claude only", "Codex only" or "no tests".
+
+## The referee
+
+`bin/referee <claude|codex> [base-branch]` reviews everything changed since the
+base branch, including uncommitted and new files. It needs macOS.
+
+- **It sends your code to the reviewer's provider and uses that plan's
+  limits.** That covers the diff and any project files the reviewer reads.
+- The reviewer works on a temporary copy of the project that leaves out ignored
+  files, `.env` files, keys and other likely secrets. This check goes by file
+  name and known key formats, so it can miss things. Do not rely on it for
+  secrets kept in ordinary files.
+- It cannot write: Claude gets only read tools, and Codex a read-only
+  permission profile.
+- Exit codes: 0 PLAY ON, 10 YELLOW, 20 RED. Anything else means nothing was
+  reviewed.
+- A review by the same tool that wrote the code is not independent.
+- In Codex, approve running it outside the sandbox. It needs network access.
+
+The other workflows block file editing only partly: Claude Code blocks its
+editing tools for one turn, and everything else relies on written instructions.
 
 ## Three ways to use it
 

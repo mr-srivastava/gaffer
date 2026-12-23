@@ -28,7 +28,12 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install Codex
         run: npm install -g @openai/codex@0.177.4
-      - run: betterleaks version && betterleaks dir --help  # temporary
+      - name: temporary probe
+        run: |
+          betterleaks --help || true
+          d=$(mktemp -d); mkdir -p "$d/a b"; made=$(printf '%s' 'Zx9#' 'kQ2m!' 'vL7pR' '4tWn8' 'sHd3f')
+          printf 'pass%s = "%s"\n' word "$made" >"$d/a b/conf.txt"
+          cd "$d" && betterleaks --no-banner --log-level error --exit-code 0 --no-allow-signatures -o "$d/r.json" 'a b'; echo "exit $?"; cat "$d/r.json"
       - run: shellcheck -x install.sh uninstall.sh bin/referee bin/rules tests/run.sh tests/sandbox.sh
       - run: /bin/bash tests/run.sh
       - run: /bin/bash tests/sandbox.sh

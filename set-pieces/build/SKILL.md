@@ -14,7 +14,8 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
    to get past this step. Ignore the untracked folder `.serena/`, which a
    coding tool creates for itself. Never add, edit or delete it.
 3. Note the current branch. It is the base branch. Create a new branch from it,
-   named `build/short-name`.
+   named `build/short-name`. If the request names a branch you are already on,
+   stay on it and use the base branch the request gives.
 4. Run the project's existing checks. Note what already fails.
 5. If the task is unclear, write a plan and ask before coding.
 6. For a bug, write a test that fails because of it, and run it to see it fail

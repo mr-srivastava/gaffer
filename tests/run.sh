@@ -159,6 +159,80 @@ check "rules prints the opinions" yes "$(has 'show-evidence' "$WORK/out")"
 check "rules prints a workflow" yes "$(has '# Build' "$WORK/out")"
 check "rules refuses a bad name" 2 "$("$REPO/bin/rules" ../x >/dev/null 2>&1; echo $?)"
 
+# --- bin/team, with fake agents that do what each task's script says
+team="$WORK/teambin"
+mkdir "$team"
+cp "$bin/codex" "$team/codex"
+cat >"$team/claude" <<'FAKE'
+#!/bin/bash
+printf '%s\n' "$2" >"$SEEN/request-${PWD##*/}"
+bash "$SEEN/do-${PWD##*/}" >/dev/null || exit 1
+echo '{"type":"tool","text":"Reviewer: codex, base: x\nRESULT: PLAY ON"}'
+echo '{"type":"result","result":"Done: it\nNot done: -\nQuestions: -"}'
+FAKE
+chmod +x "$team/claude"
+new_app() { # FOLDER
+  git init -q "$1" && cd "$1" || exit 1
+  git checkout -q -b main
+  git config user.name test
+  git config user.email test@example.invalid
+  printf 'bad\n' >a.txt
+  printf 'one\n' >b.txt
+  mkdir tests && printf 'true\n' >tests/all.sh
+  git add . && git commit -q -m one
+}
+tm() {
+  PATH="$team:/usr/bin:/bin" XDG_CACHE_HOME="$WORK/cache" FAKE_REPLY='RESULT: PLAY ON\n' \
+    "$REPO/bin/team" "$@" >"$WORK/out" 2>&1
+  echo $?
+}
+plan() { # NAME FILES-OF-SECOND-TASK
+  tm plan "$1" <<PLAN
+check: for f in tests/*.sh; do sh "\$f" || exit 1; done
+task: first
+kind: fix
+files: a.txt tests/a.sh
+do: fix a
+task: second
+kind: feature
+files: $2
+do: change b
+PLAN
+}
+# shellcheck disable=SC2016 # expanded later, by the fake agent
+note='mkdir -p tasks && echo note >tasks/$(basename "$PWD").md && git add -A && git commit -qm done'
+new_app "$WORK/app"
+check "two tasks may not share a file" 1 "$(plan clash 'a.txt')"
+check "nor a folder and a file in it" 1 "$(plan clash2 'tests')"
+check "a good plan is accepted" 0 "$(plan good 'b.txt')"
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+check "agents run" 0 "$(tm start good claude)"
+check "each is told its files" yes "$(has 'folders: a.txt tests/a.sh' "$SEEN/request-first")"
+check "good work passes" 0 "$(tm check good)"
+check "the fix test fails on old code" yes "$(has 'ok   first: its tests fail' "$WORK/out")"
+check "the parts are combined and reviewed" 0 "$(tm combine good codex)"
+check "the combined branch has both" good,two \
+  "$(git show team/good/combined:a.txt),$(git show team/good/combined:b.txt)"
+check "main is untouched" bad "$(git show main:a.txt)"
+check "the report shows the review" 0 "$(tm report good)"
+check "and names the verdict" yes "$(has 'review says PLAY ON' "$WORK/out")"
+check "clean removes the worktrees" 0 "$(tm clean good)"
+check "and keeps the branches" yes "$(git rev-parse -q --verify team/good/first >/dev/null && echo yes)"
+
+new_app "$WORK/app2"
+plan bad 'b.txt' >/dev/null
+# The test passes without the fix, and the second agent leaves its own files.
+echo "echo good >a.txt && echo true >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && echo x >other.txt && $note" >"$SEEN/do-second"
+tm start bad claude >/dev/null
+check "bad work fails" 1 "$(tm check bad)"
+check "a test that proves nothing is caught" yes "$(has 'FAIL first: its tests fail' "$WORK/out")"
+check "a file outside the task is caught" yes "$(has 'FAIL second: it changed only' "$WORK/out")"
+check "bad work is not combined" 1 "$(tm combine bad codex)"
+check "no combined branch is made" "" "$(git branch --list team/bad/combined)"
+cd "$project" || exit 1
+
 # --- guards
 if command -v codex >/dev/null; then
   decision() {

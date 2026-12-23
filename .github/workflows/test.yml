@@ -28,6 +28,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install Codex
         run: npm install -g @openai/codex@0.177.4
+      - run: betterleaks version && betterleaks dir --help  # temporary
       - run: shellcheck -x install.sh uninstall.sh bin/referee bin/rules tests/run.sh tests/sandbox.sh
       - run: /bin/bash tests/run.sh
       - run: /bin/bash tests/sandbox.sh

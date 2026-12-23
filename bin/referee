@@ -71,7 +71,8 @@ done <"$work/all"
 # Committed, uncommitted and new untracked changes.
 {
   git diff --no-renames --name-only -z "$start" --
-  git ls-files -z -o --exclude-standard
+  # .serena/ is a coding tool's own state, not part of the change.
+  git ls-files -z -o --exclude-standard -- . ':(exclude).serena'
 } | sort -zu >"$work/changed"
 
 : >"$work/diff"

@@ -2,6 +2,7 @@
 name: referee
 description: Have the other coding agent review the current branch for correctness.
 disable-model-invocation: true
+allowed-tools: Bash(~/.gaffer/bin/rules:*)
 disallowed-tools: Edit Write NotebookEdit
 ---
 
@@ -10,7 +11,8 @@ disallowed-tools: Edit Write NotebookEdit
 Review the current branch with another agent. Do not edit code yourself unless
 a workflow that called you says to.
 
-1. Read `~/.gaffer/set-pieces/shared-rules.md` and follow it.
+1. Run `~/.gaffer/bin/rules` as a command on its own, and follow what
+   it prints. Do not read those files yourself.
 2. Pick the reviewer: the tool that did not write the code. If you are Claude
    Code, that is usually `codex`. If you are Codex, it is usually `claude`.
    "Claude only" means `claude`. "Codex only" means `codex`.

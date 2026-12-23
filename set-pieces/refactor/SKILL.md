@@ -2,11 +2,14 @@
 name: refactor
 description: Restructure code without changing its behavior, then get it reviewed.
 disable-model-invocation: true
+allowed-tools: Bash(~/.gaffer/bin/rules:*)
 ---
 
 # Refactor
 
-Follow `~/.gaffer/set-pieces/build/SKILL.md` with these changes.
+Run `~/.gaffer/bin/rules build referee` as a command on its own. Do not read
+those files yourself. Follow the build workflow it prints, with these changes.
+In its step 1, do not run the command again.
 
 - Behavior must not change.
 - Name the branch `refactor/short-name`.

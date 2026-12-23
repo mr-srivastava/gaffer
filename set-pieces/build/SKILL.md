@@ -2,22 +2,25 @@
 name: build
 description: Build a feature or fix a bug on a new branch, then get it reviewed.
 disable-model-invocation: true
+allowed-tools: Bash(~/.gaffer/bin/rules:*)
 ---
 
 # Build
 
-1. Read `~/.gaffer/set-pieces/shared-rules.md` and follow it.
+1. Run `~/.gaffer/bin/rules referee` as a command on its own, and follow what
+   it prints. Do not read those files yourself.
 2. Run `git status --porcelain`. If there is any output, or this is not a git
-   repository, stop and ask.
+   repository, stop and ask. Ignore the untracked folder `.serena/`, which a
+   coding tool creates for itself. Never add, edit or delete it.
 3. Note the current branch. It is the base branch. Create a new branch from it,
    named `build/short-name`.
 4. Run the project's existing checks. Note what already fails.
 5. If the task is unclear, write a plan and ask before coding.
 6. For a bug, write a test that fails because of it, and run it to see it fail.
 7. Make the smallest change that works. Run the checks again.
-8. Commit on the branch.
+8. Commit on the branch. Add files by name, only ones you changed.
 9. Review, unless the change only touches comments, docs or formatting, or a
-   limit rules it out. Follow `~/.gaffer/set-pieces/referee/SKILL.md` with the
+   limit rules it out. Follow the referee workflow printed in step 1, with the
    base branch from step 3.
    - Check each RED problem. Fix the real ones, run the checks, commit and
      review once more.

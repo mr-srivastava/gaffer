@@ -1,13 +1,13 @@
 # Rules for every workflow
 
-## Read first
+## Order
 
-Read these in this order. Later files win when they conflict. If a file is
-missing, say so.
+`~/.gaffer/bin/rules` prints these after this file. Later ones win when they
+conflict. If one does not exist, say so.
 
-1. `~/.gaffer/playing-style.md`
-2. `~/.gaffer/tactical-tweaks.md`, if it exists
-3. the project's `AGENTS.md`, if it exists
+1. `playing-style.md`
+2. `tactical-tweaks.md`
+3. the project's `AGENTS.md`
 
 ## Always
 

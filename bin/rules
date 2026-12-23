@@ -1,0 +1,24 @@
+#!/bin/bash
+# Prints the rules a workflow must follow. Works with bash 3.2.
+# Usage: rules [workflow...]
+set -eu
+
+home="$(cd "$(dirname "$0")/.." && pwd -P)"
+project="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+show() {
+  printf '\n===== %s =====\n' "$1"
+  if [ -f "$2" ]; then cat "$2"; else echo "(this file does not exist)"; fi
+}
+
+show "Rules for every workflow" "$home/set-pieces/shared-rules.md"
+show "playing-style.md" "$home/playing-style.md"
+show "tactical-tweaks.md" "$home/tactical-tweaks.md"
+show "project AGENTS.md" "$project/AGENTS.md"
+
+for name in "$@"; do
+  case "$name" in
+    *[!a-z-]*) echo "rules: bad workflow name: $name" >&2; exit 2 ;;
+  esac
+  show "$name workflow" "$home/set-pieces/$name/SKILL.md"
+done

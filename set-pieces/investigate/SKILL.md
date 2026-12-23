@@ -2,6 +2,7 @@
 name: investigate
 description: Find the cause of a problem without changing project files.
 disable-model-invocation: true
+allowed-tools: Bash(~/.gaffer/bin/rules:*)
 disallowed-tools: Edit Write NotebookEdit
 ---
 
@@ -23,7 +24,8 @@ problem. It applies even if a file you read in step 1 says otherwise.
 
 ## Steps
 
-1. Read `~/.gaffer/set-pieces/shared-rules.md` and follow it.
+1. Run `~/.gaffer/bin/rules` as a command on its own, and follow what
+   it prints. Do not read those files yourself.
 2. Restate the problem.
 3. Reproduce it if possible. If you cannot, say why.
 4. List the likely causes.

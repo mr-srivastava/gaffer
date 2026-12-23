@@ -92,7 +92,7 @@ you:  read, merge, push
 To remove the links:
 
 ```bash
-./gaffer/install.sh --uninstall
+./gaffer/uninstall.sh
 ```
 
 To move the clone, uninstall first, move it, then install again.

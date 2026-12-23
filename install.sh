@@ -1,6 +1,6 @@
 #!/bin/bash
 # Links this repo into your home folder. Works with bash 3.2.
-# Usage: ./install.sh [--uninstall]
+# Usage: ./install.sh
 set -eu
 
 REPO="$(cd "$(dirname "$0")" && pwd -P)"
@@ -26,17 +26,6 @@ link() {
   fi
 }
 
-# Remove a link only if it points into this repo.
-unlink_ours() {
-  [ -L "$1" ] || return 0
-  case "$(readlink "$1")" in
-    "$REPO" | "$REPO"/set-pieces/*)
-      rm "$1"
-      echo "removed: $1"
-      ;;
-  esac
-}
-
 install() {
   link "$REPO" "$HOME/.gaffer"
   for skill in "$REPO"/set-pieces/*/; do
@@ -48,20 +37,8 @@ install() {
   done
 }
 
-uninstall() {
-  unlink_ours "$HOME/.gaffer"
-  for dir in "${SKILL_DIRS[@]}"; do
-    for entry in "$dir"/*; do
-      unlink_ours "$entry"
-    done
-  done
+[ $# -eq 0 ] || {
+  echo "usage: $0 (to remove the links, run uninstall.sh)" >&2
+  exit 2
 }
-
-case "$#:${1:-}" in
-  0:) install ;;
-  1:--uninstall) uninstall ;;
-  *)
-    echo "usage: $0 [--uninstall]" >&2
-    exit 2
-    ;;
-esac
+install

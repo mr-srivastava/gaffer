@@ -17,8 +17,8 @@ This is v0.3, an early experiment. Expect it to change.
 
 ## Start
 
-You need macOS, git, and Claude Code or Codex signed in. A review by the other
-agent needs both.
+You need macOS or Linux, git, and Claude Code or Codex signed in. A review by
+the other agent needs both. Linux support is untested.
 
 ```bash
 git clone https://github.com/mr-srivastava/gaffer.git
@@ -144,11 +144,20 @@ You are the manager. The agents are your players.
 
 ## Tests
 
+To check that the agents follow the workflows, run them for real in throwaway
+projects. This uses your Claude and Codex plans.
+
+```bash
+./tests/agents.sh                  # both tools, every workflow
+./tests/agents.sh claude build     # one tool, one workflow
+```
+
+To check the scripts only, with fake reviewers that cost nothing and send
+nothing:
+
 ```bash
 ./tests/run.sh
 ```
-
-The tests use fake reviewers, so they cost nothing and send nothing.
 
 ## License
 

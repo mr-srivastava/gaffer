@@ -1,11 +1,15 @@
 #!/bin/bash
-# Reviews everything changed since a base branch. Works with bash 3.2 on macOS.
+# Reviews everything changed since a base branch. Works with bash 3.2, on macOS and Linux.
 # Usage: referee <claude|codex> [base-branch]
 # Exit codes: 0 PLAY ON, 10 YELLOW, 20 RED, anything else means no review.
 # REFEREE_TIMEOUT sets the time limit for the reviewer in seconds (default 600).
 set -eu -o pipefail
 
 die() { echo "referee error: $*" >&2; exit 1; }
+
+here="$(cd "$(dirname "$0")" && pwd -P)"
+# shellcheck source=bin/codex-profile
+. "$here/codex-profile"
 
 [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: referee <claude|codex> [base-branch]"
 reviewer="$1"
@@ -48,8 +52,12 @@ fi
 case "$base" in -*) die "bad base branch: $base" ;; esac
 start="$(git merge-base "$base" HEAD 2>/dev/null)" || die "cannot compare with base branch: $base"
 
-# Not under /tmp, which the reviewer is not allowed to read.
-tmp="$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || echo "${TMPDIR:-/tmp}/")"
+# The copy must not be under /tmp, which the reviewer is not allowed to read.
+# macOS has a private temporary folder. Elsewhere, use the user's cache folder.
+if ! tmp="$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null)"; then
+  tmp="${XDG_CACHE_HOME:-$HOME/.cache}/gaffer"
+  mkdir -p "$tmp" || die "cannot create $tmp"
+fi
 work="$(mktemp -d "${tmp%/}/referee.XXXXXX")" || die "cannot create a temporary folder"
 trap 'rm -rf "$work"' EXIT
 work="$(cd "$work" && pwd -P)"
@@ -134,19 +142,35 @@ for tool in betterleaks gitleaks; do
   fi
 done
 if [ -n "$scanner" ]; then
-  (cd "$work" && "$scanner" dir --no-banner --log-level error --exit-code 0 \
-    --ignore-gitleaks-allow --report-format json --report-path "$work/report.json" \
-    snapshot >"$work/log" 2>&1 &&
-    mv report.json snapshot.json &&
-    "$scanner" dir --no-banner --log-level error --exit-code 0 \
-      --ignore-gitleaks-allow --report-format json --report-path "$work/report.json" \
-      diffs >"$work/log" 2>&1) || {
-    tail -n 20 "$work/log" >&2
-    die "$scanner failed, nothing was sent for review"
+  # Betterleaks 2 has a different command line from Betterleaks 1 and Gitleaks.
+  case "$("$scanner" --help 2>&1 || true)" in
+    (*--no-allow-signatures*) new_style=1 ;;
+    (*) new_style="" ;;
+  esac
+  # scan FOLDER REPORT, run inside $work so that reported paths start with FOLDER
+  scan() {
+    if [ -n "$new_style" ]; then
+      "$scanner" --silent --log-level error --exit-code 0 --no-allow-signatures \
+        -o "$work/$2" "$1"
+    else
+      "$scanner" dir --no-banner --log-level error --exit-code 0 \
+        --ignore-gitleaks-allow --report-format json --report-path "$work/$2" "$1"
+    fi
   }
-  [ -f "$work/report.json" ] || die "$scanner wrote no report, nothing was sent for review"
-  sed -n 's/^ *"File": *"\(.*\)",\{0,1\}$/\1/p' "$work/snapshot.json" "$work/report.json" |
+  for folder in snapshot diffs; do
+    (cd "$work" && scan "$folder" "$folder.json") >"$work/log" 2>&1 || {
+      tail -n 20 "$work/log" >&2
+      die "$scanner failed, nothing was sent for review"
+    }
+    [ -f "$work/$folder.json" ] || die "$scanner wrote no report, nothing was sent for review"
+  done
+  sed -En 's/^ *"(File|path)": *"(.*)",{0,1}$/\2/p' "$work/snapshot.json" "$work/diffs.json" |
     sed -e "s|^$work/||" -e 's|^\./||' | sort -u >"$work/flagged"
+  # A finding with no readable file name means the report format has changed.
+  if [ ! -s "$work/flagged" ] &&
+    grep -qE '"(RuleID|rule_id)"' "$work/snapshot.json" "$work/diffs.json"; then
+    die "cannot read the report from $scanner, nothing was sent for review"
+  fi
   # An escaped name cannot be matched to a file, so do not guess.
   if grep -q '[\]' "$work/flagged"; then
     die "$scanner flagged a file with an unusual name, nothing was sent for review"
@@ -229,7 +253,7 @@ case "$reviewer" in
     ${limit[@]+"${limit[@]}"} codex exec --ephemeral --ignore-user-config --ignore-rules --strict-config \
       --skip-git-repo-check -C "$work/snapshot" \
       -c 'default_permissions="referee"' \
-      -c 'permissions.referee.filesystem={":minimal"="read",":slash_tmp"="deny",":workspace_roots"={"."="read"},"'"${program%/*}"'"="read","'"${link%/*}"'"="read"}' \
+      -c "permissions.referee.filesystem=$(codex_filesystem "$link" "$program")" \
       -c 'permissions.referee.network.enabled=false' \
       -c 'web_search="disabled"' -c 'project_doc_max_bytes=0' \
       --disable apps --disable plugins --disable multi_agent --disable hooks \

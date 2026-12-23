@@ -1,0 +1,18 @@
+# Stops Codex from pushing or merging pull requests. Opt in by copying this
+# file to ~/.codex/rules/. It also blocks pushes that you ask for.
+
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "forbidden",
+    justification = "Pushing is left to the user. Say what is ready to push.",
+    match = ["git push", "git push origin main"],
+    not_match = ["git commit -m push"],
+)
+
+prefix_rule(
+    pattern = ["gh", "pr", "merge"],
+    decision = "forbidden",
+    justification = "Merging is left to the user.",
+    match = ["gh pr merge 1"],
+    not_match = ["gh pr view 1"],
+)

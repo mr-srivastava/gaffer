@@ -17,8 +17,17 @@ The reviewer works on a temporary copy of the project. The copy leaves out
 ignored files, links, large files, `.env` files, keys and other likely secrets.
 Changed files that were left out are listed as not reviewed.
 
-The secret check goes by file name and known key formats, so it can miss
-things. Do not rely on it for a password kept in an ordinary file.
+The built-in secret check goes by file name and known key formats. If
+[Betterleaks](https://github.com/betterleaks/betterleaks) or
+[Gitleaks](https://github.com/gitleaks/gitleaks) is installed, the referee runs
+it too and leaves out what it flags. If the scanner fails, nothing is sent.
+
+```bash
+brew install betterleaks
+```
+
+Both checks can miss things. Do not rely on them to protect a secret kept in an
+ordinary file.
 
 ## Read-only
 
@@ -37,6 +46,13 @@ no network access for its commands.
 
 A missing or signed-out reviewer, a failed run and an unclear reply all count
 as not reviewed. It reports correctness problems only, not style.
+
+## Time limit
+
+A reviewer that has not finished in 600 seconds is stopped, and the run counts
+as not reviewed. Set `REFEREE_TIMEOUT` to change the number of seconds. This
+needs a `timeout` or `gtimeout` command. Without one there is no limit, and the
+referee says so.
 
 ## Good to know
 

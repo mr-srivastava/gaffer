@@ -2,6 +2,7 @@
 # Reviews everything changed since a base branch. Works with bash 3.2 on macOS.
 # Usage: referee <claude|codex> [base-branch]
 # Exit codes: 0 PLAY ON, 10 YELLOW, 20 RED, anything else means no review.
+# REFEREE_TIMEOUT sets the time limit for the reviewer in seconds (default 600).
 set -eu -o pipefail
 
 die() { echo "referee error: $*" >&2; exit 1; }
@@ -13,6 +14,17 @@ case "$reviewer" in
   claude | codex) ;;
   *) die "reviewer must be claude or codex" ;;
 esac
+seconds="${REFEREE_TIMEOUT:-600}"
+case "$seconds" in '' | *[!0-9]*) die "REFEREE_TIMEOUT must be a number of seconds" ;; esac
+limit=()
+for tool in timeout gtimeout; do
+  if command -v "$tool" >/dev/null; then
+    limit=("$tool" -k 10 "$seconds")
+    break
+  fi
+done
+[ ${#limit[@]} -gt 0 ] || echo "referee: no timeout command found, running without a time limit" >&2
+
 command -v "$reviewer" >/dev/null || die "$reviewer is not installed"
 case "$reviewer" in
   claude) claude auth status 2>/dev/null | grep '"loggedIn": *true' >/dev/null ||
@@ -75,9 +87,19 @@ done <"$work/all"
   git ls-files -z -o --exclude-standard -- . ':(exclude).serena'
 } | sort -zu >"$work/changed"
 
+# One diff file per changed path, so that any of them can still be left out.
+mkdir "$work/diffs"
 : >"$work/diff"
+: >"$work/kept"
 left_out=""
+leave_out() {
+  left_out="$left_out
+  $1"
+}
+number=0
 while IFS= read -r -d '' path; do
+  number=$((number + 1))
+  one="$work/diffs/$number.diff"
   skip=""
   if secret_name "$path" || [ -L "$path" ]; then
     skip=1
@@ -86,21 +108,63 @@ while IFS= read -r -d '' path; do
   elif [ -n "$(git ls-files -- ":(literal)$path")" ] ||
     git cat-file -e "$start:$path" 2>/dev/null; then
     git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv --no-renames \
-      "$start" -- ":(literal)$path" >"$work/one"
+      "$start" -- ":(literal)$path" >"$one"
   else
     # --no-index exits 1 when the files differ.
     git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv \
-      --no-index -- /dev/null "$path" >"$work/one" || [ $? -eq 1 ]
+      --no-index -- /dev/null "$path" >"$one" || [ $? -eq 1 ]
   fi
   # Removed lines can hold secrets too.
-  if [ -z "$skip" ] && has_secret "$work/one"; then skip=1; fi
+  if [ -z "$skip" ] && has_secret "$one"; then skip=1; fi
   if [ -n "$skip" ]; then
-    left_out="$left_out
-  $path"
+    rm -f "$one"
+    leave_out "$path"
   else
-    cat "$work/one" >>"$work/diff"
+    printf '%s\t%s\n' "$number" "$path" >>"$work/kept"
   fi
 done <"$work/changed"
+
+# A real secret scanner, if one is installed, can only leave out more.
+: >"$work/flagged"
+scanner=""
+for tool in betterleaks gitleaks; do
+  if command -v "$tool" >/dev/null; then
+    scanner="$tool"
+    break
+  fi
+done
+if [ -n "$scanner" ]; then
+  (cd "$work" && "$scanner" dir --no-banner --log-level error --exit-code 0 \
+    --ignore-gitleaks-allow --report-format json --report-path "$work/report.json" \
+    snapshot >"$work/log" 2>&1 &&
+    mv report.json snapshot.json &&
+    "$scanner" dir --no-banner --log-level error --exit-code 0 \
+      --ignore-gitleaks-allow --report-format json --report-path "$work/report.json" \
+      diffs >"$work/log" 2>&1) || {
+    tail -n 20 "$work/log" >&2
+    die "$scanner failed, nothing was sent for review"
+  }
+  [ -f "$work/report.json" ] || die "$scanner wrote no report, nothing was sent for review"
+  sed -n 's/^ *"File": *"\(.*\)",\{0,1\}$/\1/p' "$work/snapshot.json" "$work/report.json" |
+    sed -e "s|^$work/||" -e 's|^\./||' | sort -u >"$work/flagged"
+  # An escaped name cannot be matched to a file, so do not guess.
+  if grep -q '[\]' "$work/flagged"; then
+    die "$scanner flagged a file with an unusual name, nothing was sent for review"
+  fi
+  while IFS= read -r file; do
+    case "$file" in
+      snapshot/*) rm -f "$work/$file" ;;
+    esac
+  done <"$work/flagged"
+fi
+
+while IFS="$(printf '\t')" read -r number path; do
+  if grep -qxF -e "diffs/$number.diff" -e "snapshot/$path" "$work/flagged"; then
+    leave_out "$path"
+  else
+    cat "$work/diffs/$number.diff" >>"$work/diff"
+  fi
+done <"$work/kept"
 
 [ -s "$work/diff" ] || die "nothing to review since $base${left_out:+ (left out:$left_out)}"
 [ "$(wc -c <"$work/diff")" -le 400000 ] || die "change is too large to review in one run"
@@ -132,9 +196,11 @@ EOF
   cat "$work/diff"
 } >"$work/prompt"
 
-echo "Reviewer: $reviewer, base: $base"
+echo "Reviewer: $reviewer, base: $base, secret scan: ${scanner:-built-in checks only}"
 
 fail() {
+  [ "$1" -ne 124 ] && [ "$1" -ne 137 ] ||
+    die "$reviewer did not finish within $seconds seconds, nothing was reviewed"
   tail -n 20 "$work/log" >&2
   die "$reviewer failed, nothing was reviewed"
 }
@@ -143,14 +209,15 @@ case "$reviewer" in
   claude)
     # Read tools only, confined to the copy. No settings, hooks, skills or MCP.
     (cd "$work/snapshot" &&
-      env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE -u CLAUDE_CODE_ENTRYPOINT \
+      ${limit[@]+"${limit[@]}"} env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE -u CLAUDE_CODE_ENTRYPOINT \
         -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_CHILD_SESSION \
         -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN \
         claude -p --safe-mode --restricted --strict-mcp-config \
         --tools "Read,Grep,Glob" --permission-mode dontAsk \
         --no-session-persistence <"$work/prompt" >"$work/reply" 2>"$work/log") || {
+      status=$?
       cat "$work/reply" >>"$work/log"
-      fail
+      fail "$status"
     }
     ;;
   codex)
@@ -159,7 +226,7 @@ case "$reviewer" in
     program="$(readlink -f "$link")" || die "cannot locate codex"
     # A permission profile: read the copy only, no writes, no network.
     # AGENTS.md is not loaded, so a change cannot instruct its own reviewer.
-    codex exec --ephemeral --ignore-user-config --ignore-rules --strict-config \
+    ${limit[@]+"${limit[@]}"} codex exec --ephemeral --ignore-user-config --ignore-rules --strict-config \
       --skip-git-repo-check -C "$work/snapshot" \
       -c 'default_permissions="referee"' \
       -c 'permissions.referee.filesystem={":minimal"="read",":slash_tmp"="deny",":workspace_roots"={"."="read"},"'"${program%/*}"'"="read","'"${link%/*}"'"="read"}' \
@@ -167,7 +234,7 @@ case "$reviewer" in
       -c 'web_search="disabled"' -c 'project_doc_max_bytes=0' \
       --disable apps --disable plugins --disable multi_agent --disable hooks \
       --disable view_image --disable image_generation \
-      -o "$work/reply" - <"$work/prompt" >"$work/log" 2>&1 || fail
+      -o "$work/reply" - <"$work/prompt" >"$work/log" 2>&1 || fail $?
     ;;
 esac
 

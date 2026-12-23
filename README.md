@@ -97,6 +97,20 @@ To remove the links:
 
 To move the clone, uninstall first, move it, then install again.
 
+## Block pushes
+
+"Never push" is a written instruction. To have the tools refuse as well, add
+either of these. They also block pushes that you ask an agent to make.
+
+- **Codex:** copy [guards/codex-no-push.rules](guards/codex-no-push.rules) to
+  `~/.codex/rules/`. Codex rules are experimental.
+- **Claude Code:** merge the `deny` list from
+  [guards/claude-no-push.json](guards/claude-no-push.json) into
+  `~/.claude/settings.json`, or into one project's `.claude/settings.json`.
+
+They match the text of a command, so they stop ordinary mistakes, not every way
+of pushing. Use branch protection for anything that must not change.
+
 ## Make it yours
 
 The default opinions are in [playing-style.md](playing-style.md). Run tests
@@ -127,6 +141,14 @@ You are the manager. The agents are your players.
 | Referee | The reviewing agent | `bin/referee` |
 | Play on, yellow, red | No problems, worth fixing, must fix | |
 | Released | Opinions that were dropped | `released.md` |
+
+## Tests
+
+```bash
+./tests/run.sh
+```
+
+The tests use fake reviewers, so they cost nothing and send nothing.
 
 ## License
 

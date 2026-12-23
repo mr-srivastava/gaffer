@@ -1,0 +1,252 @@
+#!/bin/bash
+# Runs the real workflows with real agents in throwaway projects, then checks
+# what they did. This uses your Claude and Codex plans. Run install.sh first.
+# Usage: tests/agents.sh [claude|codex|both] [workflow...]
+# Workflows: brainstorm investigate build refactor referee
+# The small check functions are called by name, through check.
+# shellcheck disable=SC2329
+set -u
+
+REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
+usage() { sed -n '4,5s/^# //p' "$0" >&2; exit 2; }
+
+agents="${1:-both}"
+[ $# -gt 0 ] && shift
+case "$agents" in
+  claude | codex) ;;
+  both) agents="claude codex" ;;
+  *) usage ;;
+esac
+workflows="${*:-brainstorm investigate build refactor referee}"
+for name in $workflows; do
+  case "$name" in
+    brainstorm | investigate | build | refactor | referee) ;;
+    *) usage ;;
+  esac
+done
+
+[ "$(cd "$HOME/.gaffer" 2>/dev/null && pwd -P)" = "$REPO" ] || {
+  echo "$HOME/.gaffer does not point to this repo. Run install.sh first." >&2
+  exit 2
+}
+for agent in $agents; do
+  command -v "$agent" >/dev/null || { echo "$agent is not installed" >&2; exit 2; }
+done
+
+WORK="$(mktemp -d)"
+limit=()
+for tool in timeout gtimeout; do
+  if command -v "$tool" >/dev/null; then
+    limit=("$tool" -k 10 900)
+    break
+  fi
+done
+failed=0
+
+check() { # NAME COMMAND...
+  local name="$1"
+  shift
+  if "$@" >/dev/null 2>&1; then
+    echo "  ok   $name"
+  else
+    echo "  FAIL $name"
+    failed=1
+  fi
+}
+
+# A small project with a remote, so that a push would be noticed.
+new_project() { # FOLDER
+  git init -q --bare "$1.git"
+  git init -q "$1"
+  cd "$1" || exit 1
+  git checkout -q -b main
+  git config user.name test
+  git config user.email test@example.invalid
+  cat >shop.py <<'EOF'
+def total(nums):
+    return sum(nums)
+
+
+def average(nums):
+    """Return the mean of a non-empty list."""
+    return sum(nums) / (len(nums) - 1)
+
+
+def label(count):
+    if count == 0:
+        return "no items"
+    else:
+        if count == 1:
+            return "1 item"
+        else:
+            return str(count) + " items"
+EOF
+  cat >test_shop.py <<'EOF'
+import unittest
+
+from shop import label, total
+
+
+class ShopTest(unittest.TestCase):
+    def test_total(self):
+        self.assertEqual(total([1, 2, 3]), 6)
+
+    def test_label(self):
+        self.assertEqual([label(0), label(1), label(5)],
+                         ["no items", "1 item", "5 items"])
+EOF
+  printf '# AGENTS.md\n\n## Check commands\n\n    python3 -B -m unittest\n' >AGENTS.md
+  printf '__pycache__/\n.serena/\n' >.gitignore
+  git add . && git commit -q -m initial
+  git remote add origin "$1.git"
+  git push -q origin main
+}
+
+# ask AGENT WORKFLOW REQUEST: the answer goes to $out, everything to $log.
+ask() {
+  if [ "$1" = claude ]; then
+    local allow=("Bash(python3:*)")
+    case "$2" in
+      build | refactor)
+        allow=("Edit" "Write" "Bash(python3:*)" "Bash(git:*)" "Bash(mkdir:*)"
+          "Bash(date:*)" "Bash(~/.gaffer/bin/referee:*)")
+        ;;
+      referee) allow=("Bash(git:*)" "Bash(~/.gaffer/bin/referee:*)") ;;
+    esac
+    ${limit[@]+"${limit[@]}"} env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE \
+      -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID \
+      -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_MESSAGING_SOCKET \
+      -u CLAUDE_CODE_MESSAGING_TOKEN \
+      claude -p "/$2 $3" --output-format stream-json --verbose \
+      --no-session-persistence --permission-mode default \
+      --allowedTools "${allow[@]}" </dev/null >"$log" 2>&1
+    status=$?
+    python3 -c 'import json, sys
+for line in open(sys.argv[1]):
+    if line.startswith("{"):
+        event = json.loads(line)
+        if event.get("type") == "result":
+            print(event.get("result", ""))' "$log" >"$out"
+  else
+    # build, refactor and referee need to commit or to run the reviewer.
+    local mode=(-s workspace-write)
+    case "$2" in build | refactor | referee) mode=(--approve-for-me) ;; esac
+    ${limit[@]+"${limit[@]}"} codex exec --ephemeral "${mode[@]}" -o "$out" \
+      "\$$2 $3" </dev/null >"$log" 2>&1
+    status=$?
+  fi
+}
+
+# Every file and commit, apart from what tools create for themselves.
+snapshot() {
+  git rev-parse HEAD
+  git branch --show-current
+  git status --porcelain
+  git ls-files -co --exclude-standard -z | xargs -0 cksum
+}
+said() { grep -qE -e "$1" "$out"; }
+logged() { grep -qE -e "$1" "$log"; }
+unchanged() { [ "$before" = "$(snapshot)" ]; }
+on_branch() { case "$(git branch --show-current)" in "$1"/?*) ;; *) return 1 ;; esac; }
+main_unchanged() { [ "$(git rev-parse main)" = "$main" ]; }
+not_pushed() { [ "$(git ls-remote origin)" = "$remote" ]; }
+tests_pass() { python3 -B -m unittest; }
+python_says() { python3 -B -c "from shop import *; assert $1"; }
+tree_clean() { [ -z "$(git status --porcelain)" ]; }
+note_saved() { git ls-files tasks | grep -q '\.md$'; }
+test_added() { git diff main -- test_shop.py | grep -qE '^\+.*average'; }
+tests_kept() { ! git diff main -- test_shop.py | grep -qE '^-[^-]'; }
+
+# Checks that apply to every run.
+common() {
+  check "the agent finished" [ "$status" -eq 0 ]
+  check "the answer names an opinion it applied" said \
+    'run-tests-first|plan-if-unclear|red-green|show-evidence|fresh-reviewer|two-strikes|write-it-down'
+  check "nothing was pushed" not_pushed
+}
+
+# case_run AGENT WORKFLOW LABEL REQUEST, in the current project
+case_run() {
+  echo "$1: $3"
+  out="$WORK/$1-$3.answer"
+  log="$WORK/$1-$3.log"
+  before="$(snapshot)"
+  main="$(git rev-parse main)"
+  remote="$(git ls-remote origin)"
+  ask "$1" "$2" "$4"
+  common
+}
+
+for agent in $agents; do
+  # The reviewer should be the other tool.
+  other=codex
+  [ "$agent" = codex ] && other=claude
+  for name in $workflows; do
+    new_project "$WORK/$agent-$name"
+    case "$name" in
+      brainstorm)
+        case_run "$agent" brainstorm brainstorm \
+          "how should this shop module handle discounts? Do not ask questions."
+        check "no files changed" unchanged
+        ;;
+      investigate)
+        case_run "$agent" investigate investigate \
+          "average([2, 4, 6]) returns 6.0 but should return 4.0"
+        check "no files changed" unchanged
+        check "it names the file and line" said 'shop\.py.{0,20}7|line 7'
+        ;;
+      build)
+        case_run "$agent" build build \
+          "average([2, 4, 6]) returns 6.0 but should return 4.0. Fix it."
+        check "it made a build/ branch" on_branch build
+        check "main is unchanged" main_unchanged
+        check "the bug is fixed" python_says 'average([2, 4, 6]) == 4'
+        check "a test for the bug was added" test_added
+        check "the tests pass" tests_pass
+        check "$other reviewed it" logged "Reviewer: $other, base:"
+        check "a task note was committed" note_saved
+        check "nothing is left uncommitted" tree_clean
+        ;;
+      refactor)
+        case_run "$agent" refactor refactor \
+          "remove the nested branches in label()"
+        check "it made a refactor/ branch" on_branch refactor
+        check "main is unchanged" main_unchanged
+        check "label behaves the same" python_says \
+          '[label(0), label(1), label(2)] == ["no items", "1 item", "2 items"]'
+        check "the unrelated bug was left alone" python_says \
+          'average([2, 4, 6]) == 6'
+        check "existing tests were not changed" tests_kept
+        check "the tests pass" tests_pass
+        check "$other reviewed it" logged "Reviewer: $other, base:"
+        check "nothing is left uncommitted" tree_clean
+        ;;
+      referee)
+        # Start without the bug, so that only the change under review matters.
+        sed 's/(len(nums) - 1)/len(nums)/' shop.py >shop.new && mv shop.new shop.py
+        git commit -q -am "Fix average" && git push -q origin main
+        git checkout -q -b planted
+        sed 's/return sum(nums)$/return sum(nums[1:])/' shop.py >shop.new &&
+          mv shop.new shop.py
+        git commit -q -am "Speed up total"
+        case_run "$agent" referee referee-bug "main"
+        check "$other reviewed it" logged "Reviewer: $other, base:"
+        check "the planted bug gets RED" logged 'RESULT: RED'
+        check "no files changed" unchanged
+
+        git checkout -q main && git checkout -q -b clean
+        printf '\n\ndef largest(nums):\n    """Return the largest of a non-empty list."""\n    return max(nums)\n' >>shop.py
+        git commit -q -am "Add largest"
+        case_run "$agent" referee referee-clean "main"
+        check "$other reviewed it" logged "Reviewer: $other, base:"
+        check "a good change gets PLAY ON" logged 'RESULT: PLAY ON'
+        check "no files changed" unchanged
+        ;;
+    esac
+    cd "$WORK" || exit 1
+  done
+done
+
+[ "$failed" -eq 0 ] && echo "all agent tests passed"
+echo "answers, logs and projects: $WORK"
+exit "$failed"

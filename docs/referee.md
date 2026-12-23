@@ -10,8 +10,13 @@ the remote's default branch, then `main` or `master`.
 
 It works on macOS and Linux. On Linux, the Codex sandbox needs `bubblewrap`, and
 some systems, Ubuntu among them, must be set to allow unprivileged user
-namespaces. Linux support is new: CI checks the Codex read limits there, but no
-real review has been run on Linux with either tool.
+namespaces. Linux support is untested.
+
+## Calling Claude from Codex
+
+Codex may refuse to run the referee until you agree that your code can be sent
+to Claude. Approve it when asked, or say so in your request. Until then the
+branch is not reviewed.
 
 ## What is sent
 

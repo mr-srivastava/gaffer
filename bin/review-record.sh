@@ -4,12 +4,12 @@
 # squads and the agent tests read it. It lives in the worktree's git folder, so
 # it is never committed. Works with bash 3.2.
 
-# record_review REVIEWER VERDICT, in the project. VERDICT is none until there is
-# one, then play-on, yellow or red.
+# record_review COMMIT REVIEWER VERDICT, in the project. COMMIT is HEAD as the
+# review began. VERDICT is none until there is one, then play-on, yellow or red.
 record_review() {
   local file
   file="$(git rev-parse --git-path gaffer-review)"
-  printf '%s %s %s\n' "$(git rev-parse HEAD)" "$1" "$2" >"$file" ||
+  printf '%s %s %s\n' "$1" "$2" "$3" >"$file" ||
     echo "referee: could not record the review" >&2
 }
 

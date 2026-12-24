@@ -332,13 +332,16 @@ bin="$WORK/bin"
 mkdir "$bin"
 cat >"$bin/codex" <<'FAKE'
 #!/bin/bash
-[ "$1 $2" = "login status" ] && exit 0
+[ "$1 $2" = "login status" ] && exit "${FAKE_LOGIN:-0}"
+copy="" role=codex
 while [ $# -gt 0 ]; do
   case "$1" in -C) copy="$2" ;; -o) reply="$2" ;; esac
   shift
 done
 cat >"$SEEN/prompt"
-echo "codex ${GAFFER_NO_PLAIN:-unset}" >>"$SEEN/marks"
+[ -n "$copy" ] || role=codex-worker
+echo "$role ${GAFFER_NO_PLAIN:-unset}" >>"$SEEN/marks"
+[ -z "${FAKE_DURING:-}" ] || bash -c "$FAKE_DURING"
 echo "$copy" >"$SEEN/copy"
 (cd "$copy" && find . -type f) >"$SEEN/files"
 sleep "${FAKE_SLEEP:-0}"
@@ -433,9 +436,21 @@ else
   echo "skip time limit: no timeout command"
 fi
 
+# The record says what was reviewed, and nothing once a later review fails.
+recorded() { cut -d ' ' -f "$1" .git/gaffer-review; }
+reviewed_head="$(git rev-parse HEAD)"
+FAKE_DURING='git commit -q --allow-empty -m during' ref codex 'RESULT: PLAY ON\n' >/dev/null
+check "a commit made during a review is not covered" "$reviewed_head" "$(recorded 1)"
+ref codex '- [YELLOW] app.py:1 - x\nRESULT: YELLOW\n' >/dev/null
+check "a verdict is recorded" yellow "$(recorded 3)"
+FAKE_LOGIN=1 ref codex 'RESULT: PLAY ON\n' >/dev/null
+check "a signed-out reviewer clears the old verdict" none "$(recorded 3)"
+ref codex '- [YELLOW] app.py:1 - x\nRESULT: YELLOW\n' >/dev/null
+
 printf '#!/bin/bash\nexit 2\n' >"$bin/betterleaks"
 chmod +x "$bin/betterleaks"
 check "broken scanner means no review" 1 "$(ref codex 'RESULT: PLAY ON\n')"
+check "and clears the old verdict" none "$(recorded 3)"
 rm "$bin/betterleaks"
 
 for tool in betterleaks gitleaks; do
@@ -701,7 +716,7 @@ rm "$SEEN/after-first"
 new_app "$WORK/app9"
 plan codexer 'b.txt' >/dev/null
 tm start codexer codex >/dev/null
-check "and so is the codex worker" "codex 1" "$(marked codex)"
+check "and so is the codex worker" "codex-worker 1" "$(marked codex-worker)"
 cd "$project" || exit 1
 
 # --- which agent tests a change asks for

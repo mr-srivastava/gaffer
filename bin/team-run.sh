@@ -52,7 +52,7 @@ worker() {
       --allowedTools "${allow[@]}" </dev/null >"$out/log" 2>&1 &
     agent_pid=$!
   else
-    ${limit[@]+"${limit[@]}"} codex exec --ephemeral --approve-for-me -o "$out/answer" \
+    ${limit[@]+"${limit[@]}"} env GAFFER_NO_PLAIN=1 codex exec --ephemeral --approve-for-me -o "$out/answer" \
       "$(request "$task" codex)" </dev/null >"$out/log" 2>&1 &
     agent_pid=$!
   fi

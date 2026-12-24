@@ -4,17 +4,14 @@
 set -eu
 
 REPO="$(cd "$(dirname "$0")" && pwd -P)"
-SKILL_DIRS=("$HOME/.claude/skills" "$HOME/.agents/skills")
+# shellcheck source=bin/links.sh
+. "$REPO/bin/links.sh"
 
 # Remove a link only if it points into this repo.
 unlink_ours() {
-  [ -L "$1" ] || return 0
-  case "$(readlink "$1")" in
-    "$REPO" | "$REPO"/set-pieces/*)
-      rm "$1"
-      echo "removed: $1"
-      ;;
-  esac
+  ours "$1" || return 0
+  rm "$1"
+  echo "removed: $1"
 }
 
 [ $# -eq 0 ] || {

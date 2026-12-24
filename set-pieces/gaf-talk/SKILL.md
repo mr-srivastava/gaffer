@@ -11,10 +11,9 @@ disallowed-tools: Edit Write NotebookEdit
 
 Discuss the idea. Do not build it.
 
-Do not create, edit or delete any file, including through shell commands. This
-applies to follow-up messages too, until the user asks you to build.
+Do not change any file. The read-only rules printed in step 1 apply.
 
-1. Run `~/.gaffer/bin/rules` as a command on its own, and follow what
+1. Run `~/.gaffer/bin/rules read-only` as a command on its own, and follow what
    it prints. Do not read those files yourself.
 2. Read enough of the project to give grounded advice. Name the files your
    advice rests on, and say what you assumed but did not check.

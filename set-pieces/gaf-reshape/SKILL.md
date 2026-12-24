@@ -8,7 +8,7 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
 
 # Reshape
 
-Run `~/.gaffer/bin/rules gaf-attack gaf-referee` as a command on its own. Do not read
+Run `~/.gaffer/bin/rules gaf-attack clean-tree gaf-referee` as a command on its own. Do not read
 those files yourself. Follow the attack workflow it prints, with these changes.
 In its step 1, do not run the command again.
 

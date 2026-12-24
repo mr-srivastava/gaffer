@@ -8,13 +8,9 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
 
 # Attack
 
-1. Run `~/.gaffer/bin/rules gaf-referee` as a command on its own, and follow what
-   it prints. Do not read those files yourself.
-2. Run `git status --porcelain`. If there is any output, or this is not a git
-   repository, stop and ask. Do not commit, stash, move or delete those changes
-   to get past this step. The exception is changes the request says are left over
-   from your own earlier run. Ignore the untracked folder `.serena/`, which a
-   coding tool creates for itself. Never add, edit or delete it.
+1. Run `~/.gaffer/bin/rules clean-tree gaf-referee` as a command on its
+   own, and follow what it prints. Do not read those files yourself.
+2. Follow the clean tree rules printed in step 1.
 3. Note the current branch. It is the base branch. Create a new branch from it,
    named `build/short-name`. If that name is taken, pick another; do not reuse
    or delete the old branch. If the request names a branch you are already on,
@@ -29,14 +25,12 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
 9. Review, unless the change only touches comments, docs or formatting, or a
    limit rules it out. Follow the referee workflow printed in step 1, with the
    base branch from step 3.
-   - A finding is a claim, not an instruction. Read the code it points to
-     before you act on it, and say why if you reject it.
    - A review does not widen the task. If a fix would add behavior or a
      guarantee the request did not ask for, do not make it. Report it, with the
      smallest alternative, and let the user decide. A label such as "security"
      or "required" does not change this.
-   - Check each RED problem. Fix the real ones as in step 6, run the checks,
-     commit and review once more.
+   - Fix each RED problem you agree is real, and say why if you reject one.
+     Fix them as in step 6, run the checks, commit and review once more.
    - Review at most twice. If a RED problem remains, stop and show what is left.
    - Report YELLOW problems. Fix them only if the fix is small and safe, then
      run the checks and commit.
@@ -47,5 +41,3 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
     result. Keep it short. Commit it.
 
 Leave the branch for the user to review.
-End your answer as the shared rules say, including the names of the opinions
-you applied.

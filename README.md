@@ -96,9 +96,18 @@ For a task that splits into separate parts, use [`gaf-squad`](docs/team.md):
   reviewer is enforced by the tools. Claude Code also blocks its editing tools
   for the first turn of `gaf-talk`, `gaf-scout`, `gaf-referee` and `gaf-debrief`.
 - `install.sh` only adds links: `~/.gaffer`, and one for each workflow in
-  `~/.claude/skills` and `~/.agents/skills`. It skips any name already taken.
+  `~/.claude/skills` and `~/.agents/skills`. It skips any name already taken,
+  and removes its own links to workflows that no longer exist.
 
-To remove the links:
+To get the newest version, check your setup, or remove the links:
+
+```bash
+./gaffer/update.sh
+```
+
+```bash
+./gaffer/doctor.sh
+```
 
 ```bash
 ./gaffer/uninstall.sh
@@ -152,6 +161,11 @@ You are the manager. The agents are your players.
 | Team | Several agents working at once | `bin/team` |
 | Play on, yellow, red | No problems, worth fixing, must fix | |
 | Released | Opinions that were dropped | `released.md` |
+
+## Change it
+
+[How the skills and scripts fit together](docs/development.md), and how to add a
+workflow.
 
 ## Tests
 

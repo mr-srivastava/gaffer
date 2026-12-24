@@ -254,7 +254,7 @@ case "$reviewer" in
   claude)
     # Read tools only, confined to the copy. No settings, hooks, skills or MCP.
     (cd "$work/snapshot" &&
-      ${limit[@]+"${limit[@]}"} "${outside_session[@]}" \
+      ${limit[@]+"${limit[@]}"} "${as_agent[@]}" \
         claude -p --safe-mode --restricted --strict-mcp-config \
         --tools "Read,Grep,Glob" --permission-mode dontAsk \
         --no-session-persistence <"$work/prompt" >"$work/reply" 2>"$work/log") || {
@@ -269,7 +269,7 @@ case "$reviewer" in
     program="$(readlink -f "$link")" || die "cannot locate codex"
     # A permission profile: read the copy only, no writes, no network.
     # AGENTS.md is not loaded, so a change cannot instruct its own reviewer.
-    ${limit[@]+"${limit[@]}"} codex exec --ephemeral --ignore-user-config --ignore-rules --strict-config \
+    ${limit[@]+"${limit[@]}"} "${as_agent[@]}" codex exec --ephemeral --ignore-user-config --ignore-rules --strict-config \
       --skip-git-repo-check -C "$work/snapshot" \
       -c 'default_permissions="referee"' \
       -c "permissions.referee.filesystem=$(codex_filesystem "$link" "$program")" \

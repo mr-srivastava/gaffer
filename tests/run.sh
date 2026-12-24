@@ -10,7 +10,7 @@ failed=0
 # Never read the real profile of whoever runs the tests.
 export GAFFER_PROFILE="$WORK/profile"
 # Nor change their Claude Code or Codex setup.
-unset CLAUDE_CONFIG_DIR CODEX_HOME
+unset CLAUDE_CONFIG_DIR CODEX_HOME GAFFER_NO_PLAIN
 
 # check NAME EXPECTED ACTUAL
 check() {
@@ -319,6 +319,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 cat >"$SEEN/prompt"
+echo "codex ${GAFFER_NO_PLAIN:-unset}" >>"$SEEN/marks"
 echo "$copy" >"$SEEN/copy"
 (cd "$copy" && find . -type f) >"$SEEN/files"
 sleep "${FAKE_SLEEP:-0}"
@@ -329,6 +330,7 @@ cat >"$bin/claude" <<'FAKE'
 #!/bin/bash
 [ "$1 $2" = "auth status" ] && echo '"loggedIn": true' && exit 0
 cat >"$SEEN/prompt"
+echo "claude ${GAFFER_NO_PLAIN:-unset}" >>"$SEEN/marks"
 printf '%b' "$FAKE_REPLY"
 exit "${FAKE_EXIT:-0}"
 FAKE
@@ -373,6 +375,13 @@ for who in codex claude; do
   check "$who: PLAY ON with a problem" 1 "$(ref $who '- [RED] app.py:1 - x\nRESULT: PLAY ON\n')"
   check "$who: problem without a line" 1 "$(ref $who '- [RED] app.py - x\nRESULT: RED\n')"
   check "$who: reviewer fails" 1 "$(FAKE_EXIT=7 ref $who 'RESULT: PLAY ON\n')"
+done
+
+# gaffer's own agents must not load the rules meant for plain sessions.
+marked() { grep "^$1 " "$SEEN/marks" | tail -n 1; }
+for who in codex claude; do
+  ref $who 'RESULT: PLAY ON\n' >/dev/null
+  check "the $who reviewer is marked as gaffer's own" "$who 1" "$(marked $who)"
 done
 
 ref codex 'RESULT: PLAY ON\n' >/dev/null
@@ -522,6 +531,7 @@ cp "$bin/codex" "$team/codex"
 cat >"$team/claude" <<'FAKE'
 #!/bin/bash
 printf '%s\n' "$2" >"$SEEN/request-${PWD##*/}"
+echo "worker ${GAFFER_NO_PLAIN:-unset}" >>"$SEEN/marks"
 printf '%s\n' "$@" >"$SEEN/args-${PWD##*/}"
 code=0
 bash "$SEEN/do-${PWD##*/}" >/dev/null || code=$?
@@ -578,6 +588,7 @@ allows() { if grep -qxF -e "$1" "$SEEN/args-first"; then echo yes; else echo no;
 check "a planned command is allowed" yes "$(allows 'Bash(test -f a.txt:*)')"
 check "so is each part of a joined line" yes "$(allows 'Bash(test -f b.txt:*)')"
 check "but not every use of its first word" no "$(allows 'Bash(test:*)')"
+check "the claude worker is marked too" "worker 1" "$(marked worker)"
 check "good work passes" 0 "$(tm check good)"
 check "the fix test fails on old code" yes "$(has 'ok   first: its tests fail' "$WORK/out")"
 check "the parts are combined and reviewed" 0 "$(tm combine good codex)"
@@ -668,6 +679,10 @@ echo "echo '# more' >>tests/a.sh && git commit -qam small" >"$SEEN/after-first"
 REVIEW_REPLY='- [YELLOW] a.txt:1 - x\nRESULT: YELLOW\n' tm start fixed claude >/dev/null
 check "a small fix after YELLOW still passes" 0 "$(tm check fixed)"
 rm "$SEEN/after-first"
+new_app "$WORK/app9"
+plan codexer 'b.txt' >/dev/null
+tm start codexer codex >/dev/null
+check "and so is the codex worker" "codex 1" "$(marked codex)"
 cd "$project" || exit 1
 
 # --- which agent tests a change asks for

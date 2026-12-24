@@ -183,8 +183,8 @@ ask() {
       gaf-profile | gaf-report) allow=("Bash(~/.gaffer/bin/history:*)") ;;
       gaf-squad) allow=("Bash(git:*)" "Bash(python3:*)" "Bash(~/.gaffer/bin/team:*)") ;;
     esac
-    ${limit[@]+"${limit[@]}"} "${outside_session[@]}" \
-      claude -p "/$2 $3" --output-format stream-json --verbose \
+    ${limit[@]+"${limit[@]}"} "${as_agent[@]}" \
+      claude -p "$(skill_call claude "$2") $3" --output-format stream-json --verbose \
       --no-session-persistence --permission-mode default --strict-mcp-config \
       ${TEST_CLAUDE_MODEL:+--model "$TEST_CLAUDE_MODEL"} \
       --allowedTools "${allow[@]}" </dev/null >"$log" 2>&1
@@ -200,9 +200,9 @@ ask() {
         allowed=". I allow this throwaway project's code to be sent to Claude for review."
         ;;
     esac
-    ${limit[@]+"${limit[@]}"} codex exec --ephemeral "${mode[@]}" ${TEST_CODEX_MODEL:+--model "$TEST_CODEX_MODEL"} \
+    ${limit[@]+"${limit[@]}"} "${as_agent[@]}" codex exec --ephemeral "${mode[@]}" ${TEST_CODEX_MODEL:+--model "$TEST_CODEX_MODEL"} \
       -o "$out" \
-      "\$$2 $3$allowed" </dev/null >"$log" 2>&1
+      "$(skill_call codex "$2") $3$allowed" </dev/null >"$log" 2>&1
     status=$?
   fi
 }
@@ -276,12 +276,10 @@ case_run() {
 # spent AGENT SECONDS: what the case took. Claude also reports a cost.
 spent() {
   local cost=""
-  [ "$1" != claude ] || cost="$(python3 -I -c 'import json, sys
-for line in open(sys.argv[1]):
-    if line.startswith("{"):
-        event = json.loads(line)
-        if event.get("type") == "result" and "total_cost_usd" in event:
-            print(", $%.2f at API prices, reviewer not included" % event["total_cost_usd"])' "$log")"
+  [ "$1" != claude ] || cost="$(claude_result "$log" total_cost_usd)"
+  if [ -n "$cost" ]; then
+    cost="$(printf ', $%.2f at API prices, reviewer not included' "$cost")"
+  fi
   echo "  took ${2}s$cost"
 }
 

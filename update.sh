@@ -22,7 +22,13 @@ set -eu
     exit 1
   }
   before="$(git rev-parse --short HEAD)"
-  git pull --ff-only -q || {
+  # Not "git pull": when something else fetches at the same moment, it can see
+  # two branches to merge and refuse.
+  # Fetching that one branch by name fails if it has gone, without pruning
+  # anything else.
+  remote="$(git config "branch.$branch.remote")"
+  ref="$(git config --get-all "branch.$branch.merge" | head -n 1)"
+  { git fetch -q "$remote" "$ref" && git merge --ff-only -q '@{upstream}'; } || {
     echo "update: could not fast-forward $branch, nothing was relinked" >&2
     exit 1
   }

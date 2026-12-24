@@ -1,17 +1,5 @@
 # shellcheck shell=bash
-# The read limits for a Codex reviewer. Sourced by referee and the tests.
-
-# codex_native PROGRAM
-# Prints the program that Codex restarts. An npm install starts with a script,
-# and the real program is in a package beside it.
-codex_native() {
-  case "$1" in
-    (*/codex/bin/codex.js)
-      find "${1%/codex/bin/codex.js}" -type f -path '*/vendor/*/bin/codex' | head -n 1
-      ;;
-    (*) printf '%s\n' "$1" ;;
-  esac
-}
+# The read limits for a Codex reviewer. Sourced by referee.
 
 # codex_filesystem LINK PROGRAM
 # Prints the filesystem table: read the working folder, plus the folders that

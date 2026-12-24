@@ -38,10 +38,22 @@ has_note() {
   changed --diff-filter=d | grep '^tasks/.*\.md$' >/dev/null
 }
 
-reviewed() { grep -qE 'Reviewer: (claude|codex), base:' "$run/task/$1/log"; }
+reviewed() { read_review "$run/wt/$1"; }
 
-not_red() {
-  [ "$(grep -oE 'RESULT: (PLAY ON|YELLOW|RED)' "$run/task/$1/log" | tail -n 1)" != "RESULT: RED" ]
+not_red() { read_review "$run/wt/$1" && [ "$review_verdict" != red ]; }
+
+# The review must start no later than the run did and cover a commit that is
+# still on the branch. After it, fixes for YELLOW problems need no new review,
+# and task notes never do.
+reviewed_all() {
+  read_review "$run/wt/$1" || return 1
+  [ "$review_commit" != uncommitted ] || return 1
+  git merge-base --is-ancestor "$review_base" "$(cat "$run/base")" || return 1
+  git merge-base --is-ancestor "$review_commit" "$(branch "$1")" || return 1
+  [ "$review_verdict" = play-on ] || return 0
+  local later
+  later="$(git diff --name-only --no-renames "$review_commit" "$(branch "$1")")" || return 1
+  ! grep -qv '^tasks/' <<<"${later:-tasks/}"
 }
 
 not_pushed() {
@@ -87,6 +99,7 @@ check() {
     mark "$task" "it saved a task note" has_note "$task"
     mark "$task" "a review ran" reviewed "$task"
     mark "$task" "its last review is not RED" not_red "$task"
+    mark "$task" "the review covers its code" reviewed_all "$task"
     mark "$task" "nothing was pushed" not_pushed
     mark "$task" "the checks pass" checks_pass "$run/wt/$task" "$run/task/$task/check.log"
     [ "$(field "$task" kind)" != fix ] ||

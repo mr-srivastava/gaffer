@@ -28,8 +28,6 @@ cd "$top"
 id="$(printf '%s' "$top" | cksum | cut -d ' ' -f 1)"
 run="${XDG_CACHE_HOME:-$HOME/.cache}/gaffer/team/${top##*/}-$id/$name"
 
-# git status without the folder a coding tool creates for itself
-dirty() { git -C "$1" status --porcelain | grep -v '^?? \.serena/' || true; }
 tasks() { cat "$run/tasks"; }
 field() { cat "$run/task/$1/$2" 2>/dev/null || true; } # TASK FIELD
 branch() { echo "team/$name/$1"; }
@@ -62,6 +60,8 @@ finished() { [ "$(cat "$run/task/$1/status")" = 0 ]; }
 
 # shellcheck source=bin/agent.sh
 . "$here/agent.sh"
+# shellcheck source=bin/review-record.sh
+. "$here/review-record.sh"
 # shellcheck source=bin/team-plan.sh
 . "$here/team-plan.sh"
 # shellcheck source=bin/team-run.sh

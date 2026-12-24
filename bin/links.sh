@@ -1,7 +1,11 @@
 # shellcheck shell=bash
 # The links gaffer makes in your home folder, shared by install.sh,
 # uninstall.sh and doctor.sh. Source it after setting REPO. Works with bash 3.2.
-SKILL_DIRS=("$HOME/.claude/skills" "$HOME/.agents/skills")
+# shellcheck source=bin/folders.sh
+. "$REPO/bin/folders.sh"
+# shellcheck source=bin/python.sh
+. "$REPO/bin/python.sh"
+SKILL_DIRS=("$(claude_folder)/skills" "$HOME/.agents/skills")
 
 # wanted: one "destination<tab>source" line for each link there should be
 wanted() {
@@ -15,6 +19,9 @@ wanted() {
     done
   done
 }
+
+# installed: does ~/.gaffer lead to this repo, as a link or as the clone itself?
+installed() { [ "$(cd "$HOME/.gaffer" 2>/dev/null && pwd -P)" = "$REPO" ]; }
 
 # ours PATH: is it a link that points into this repo?
 ours() {

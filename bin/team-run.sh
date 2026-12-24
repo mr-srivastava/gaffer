@@ -4,10 +4,8 @@
 # Sourced by bin/team. Works with bash 3.2.
 
 request() { # TASK AGENT
-  local prefix="/"
-  [ "$2" = claude ] || prefix='$'
   cat <<EOF
-${prefix}gaf-attack $(field "$1" "do")
+$(skill_call "$2" gaf-attack) $(field "$1" "do")
 
 You are one of several agents working at the same time, each in its own worktree.
 Change only these files and folders: $(field "$1" files)
@@ -46,13 +44,13 @@ worker() {
     # The commands the user approved in the plan.
     while IFS= read -r line; do allow+=("Bash($line:*)"); done < <(planned_commands)
     while IFS= read -r line; do allow+=("$line"); done <"$run/allow"
-    ${limit[@]+"${limit[@]}"} "${outside_session[@]}" \
+    ${limit[@]+"${limit[@]}"} "${as_agent[@]}" \
       claude -p "$(request "$task" claude)" --output-format stream-json --verbose \
       --no-session-persistence --permission-mode default \
       --allowedTools "${allow[@]}" </dev/null >"$out/log" 2>&1 &
     agent_pid=$!
   else
-    ${limit[@]+"${limit[@]}"} env GAFFER_NO_PLAIN=1 codex exec --ephemeral --approve-for-me -o "$out/answer" \
+    ${limit[@]+"${limit[@]}"} "${as_agent[@]}" codex exec --ephemeral --approve-for-me -o "$out/answer" \
       "$(request "$task" codex)" </dev/null >"$out/log" 2>&1 &
     agent_pid=$!
   fi

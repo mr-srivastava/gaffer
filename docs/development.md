@@ -39,12 +39,15 @@ pass: a part or another workflow.
 | Script | What it does |
 | --- | --- |
 | `install.sh` | Links gaffer and its workflows, drops links to old ones |
-| `update.sh` | Pulls the current branch, then installs |
+| `update.sh` | Fetches and fast-forwards the current branch, then installs |
 | `doctor.sh` | Reports broken links and missing tools, changes nothing |
 | `uninstall.sh` | Removes gaffer's links, and turns off `always-on` |
 | `always-on.sh`, `always-off.sh` | Load rules in plain sessions or stop, with `lib/always.py` |
 | `bin/links.sh` | The list of links, shared by the scripts above |
 | `bin/history` | Reads Claude Code history, with `lib/history.py` |
+| `bin/python.sh` | Finds a `python3` that starts |
+| `bin/folders.sh`, `lib/folders.py` | Where Claude Code and Codex keep their files |
+| `bin/review-record.sh` | What a review covered and said, written by the referee |
 | `lib/secrets.regex` | Key formats, shared by the referee and history |
 | `bin/agent.sh` | How another agent is run, shared by the referee, squad and agent tests |
 | `bin/team` | Runs a squad: the command line and what its files share |

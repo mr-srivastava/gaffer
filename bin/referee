@@ -12,6 +12,13 @@ here="$(cd "$(dirname "$0")" && pwd -P)"
 . "$here/codex-profile"
 # shellcheck source=bin/agent.sh
 . "$here/agent.sh"
+# shellcheck source=bin/review-record.sh
+. "$here/review-record.sh"
+
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not a git repository"
+cd "$root"
+# Before anything can fail, so that no older verdict outlives this attempt.
+record_review - - none - || die "cannot record the review"
 
 [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: referee <claude|codex> [base-branch]"
 reviewer="$1"
@@ -32,8 +39,9 @@ case "$reviewer" in
   codex) codex login status >/dev/null 2>&1 || die "codex is not signed in" ;;
 esac
 
-root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not a git repository"
-cd "$root"
+# The squad checks compare commits, so only a clean tree covers one.
+reviewed_head=uncommitted
+[ -n "$(dirty "$root")" ] || reviewed_head="$(git rev-parse -q --verify HEAD || echo uncommitted)"
 
 base="${2:-}"
 if [ -z "$base" ]; then
@@ -250,7 +258,7 @@ case "$reviewer" in
   claude)
     # Read tools only, confined to the copy. No settings, hooks, skills or MCP.
     (cd "$work/snapshot" &&
-      ${limit[@]+"${limit[@]}"} "${outside_session[@]}" \
+      ${limit[@]+"${limit[@]}"} "${as_agent[@]}" \
         claude -p --safe-mode --restricted --strict-mcp-config \
         --tools "Read,Grep,Glob" --permission-mode dontAsk \
         --no-session-persistence <"$work/prompt" >"$work/reply" 2>"$work/log") || {
@@ -265,7 +273,7 @@ case "$reviewer" in
     program="$(readlink -f "$link")" || die "cannot locate codex"
     # A permission profile: read the copy only, no writes, no network.
     # AGENTS.md is not loaded, so a change cannot instruct its own reviewer.
-    ${limit[@]+"${limit[@]}"} codex exec --ephemeral --ignore-user-config --ignore-rules --strict-config \
+    ${limit[@]+"${limit[@]}"} "${as_agent[@]}" codex exec --ephemeral --ignore-user-config --ignore-rules --strict-config \
       --skip-git-repo-check -C "$work/snapshot" \
       -c 'default_permissions="referee"' \
       -c "permissions.referee.filesystem=$(codex_filesystem "$link" "$program")" \
@@ -292,8 +300,20 @@ tagged="$(count '\[(RED|YELLOW)\]')"
 [ "$(count '^RESULT:')" -eq 1 ] || die "no clear result"
 [ "$tagged" -eq $((red + yellow)) ] || die "a problem has no file and line, result unclear"
 case "$verdict" in
-  "RESULT: PLAY ON") [ "$tagged" -eq 0 ] || die "PLAY ON but problems listed"; exit 0 ;;
-  "RESULT: YELLOW") [ "$red" -eq 0 ] && [ "$yellow" -gt 0 ] || die "result does not match problems"; exit 10 ;;
-  "RESULT: RED") [ "$red" -gt 0 ] || die "RED but no problem listed"; exit 20 ;;
+  "RESULT: PLAY ON")
+    [ "$tagged" -eq 0 ] || die "PLAY ON but problems listed"
+    record_review "$reviewed_head" "$reviewer" play-on "$start" || die "cannot record the review"
+    exit 0
+    ;;
+  "RESULT: YELLOW")
+    [ "$red" -eq 0 ] && [ "$yellow" -gt 0 ] || die "result does not match problems"
+    record_review "$reviewed_head" "$reviewer" yellow "$start" || die "cannot record the review"
+    exit 10
+    ;;
+  "RESULT: RED")
+    [ "$red" -gt 0 ] || die "RED but no problem listed"
+    record_review "$reviewed_head" "$reviewer" red "$start" || die "cannot record the review"
+    exit 20
+    ;;
   *) die "no clear result" ;;
 esac

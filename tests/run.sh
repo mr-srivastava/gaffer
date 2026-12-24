@@ -10,7 +10,7 @@ failed=0
 # Never read the real profile of whoever runs the tests.
 export GAFFER_PROFILE="$WORK/profile"
 # Nor change their Claude Code or Codex setup.
-unset CLAUDE_CONFIG_DIR CODEX_HOME
+unset CLAUDE_CONFIG_DIR CODEX_HOME GAFFER_NO_PLAIN
 
 # check NAME EXPECTED ACTUAL
 check() {
@@ -76,6 +76,22 @@ HOME="$home3" "$WORK/user/install.sh" >/dev/null
 HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
 check "update pulls and relinks" yes "$([ -d "$home3/.claude/skills/gaf-talk" ] && echo yes)"
 check "and drops the renamed link" no "$([ -L "$home3/.claude/skills/gaf-chat" ] && echo yes || echo no)"
+# Two fetches at once can leave Git seeing two branches to merge, which a pull
+# refuses. Two merge settings bring about the same, with a real Git.
+(cd "$WORK/seed" && git push -q "$WORK/origin.git" main:second &&
+  git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m three &&
+  git push -q "$WORK/origin.git" main)
+git -C "$WORK/user" config --add branch.main.merge refs/heads/second
+HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
+check "update gets there when a pull would see two branches" \
+  "$(git -C "$WORK/seed" rev-parse HEAD)" "$(git -C "$WORK/user" rev-parse HEAD)"
+git -C "$WORK/user" config --replace-all branch.main.merge refs/heads/main
+git -C "$WORK/user" fetch -q
+git -C "$WORK/user" checkout -q -b gone --track origin/second
+git -C "$WORK/seed" push -q "$WORK/origin.git" :second
+HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
+check "update stops when the branch was deleted upstream" 1 $?
+git -C "$WORK/user" checkout -q main
 git -C "$WORK/user" checkout -q -b local-only
 HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
 check "update stops on a branch with no upstream" 1 $?
@@ -150,6 +166,90 @@ echo '<!-- GAFFER_START -->' >"$home4/.codex/AGENTS.md"
 always doctor
 check "doctor reports damaged markers" yes "$(has 'damaged gaffer markers' "$WORK/out")"
 
+# A clone made straight into ~/.gaffer is as installed as a linked one.
+home5="$WORK/home5"
+mkdir -p "$home5/.claude" "$home5/.gaffer"
+cp -R "$REPO/bin" "$REPO/set-pieces" "$REPO/parts" "$REPO/lib" "$REPO/install.sh" "$REPO/uninstall.sh" \
+  "$REPO/always-on.sh" "$home5/.gaffer/"
+HOME="$home5" "$home5/.gaffer/install.sh" >/dev/null
+HOME="$home5" "$home5/.gaffer/always-on.sh" >/dev/null
+HOME="$home5" "$home5/.gaffer/uninstall.sh" >/dev/null
+check "uninstalling an in-place clone turns the rules off" 0 \
+  "$(grep -c 'bin/rules plain' "$home5/.claude/settings.json")"
+check "and keeps the clone" yes "$([ -x "$home5/.gaffer/install.sh" ] && echo yes)"
+
+# The shell and Python say the same about where the tools keep their files.
+folders() {
+  (
+    . "$REPO/bin/folders.sh"
+    claude_folder
+    codex_folder
+  )
+}
+python_folders() {
+  python3 -I -c 'import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])
+from folders import claude_folder, codex_folder
+print(claude_folder()); print(codex_folder())' "$REPO/lib"
+}
+check "shell and Python agree on the folders" "$(folders)" "$(python_folders)"
+check "also when they are moved" "$(CLAUDE_CONFIG_DIR=/a CODEX_HOME=/b folders)" \
+  "$(CLAUDE_CONFIG_DIR=/a CODEX_HOME=/b python_folders)"
+
+# A moved Claude Code folder is followed by everything that uses it.
+home6="$WORK/home6"
+moved="$WORK/moved"
+mkdir -p "$home6/.claude/skills" "$moved/projects/-work-shop"
+moved_run() { HOME="$home6" CLAUDE_CONFIG_DIR="$moved" XDG_CACHE_HOME="$WORK/cache" "$REPO/$1" "${@:2}" >"$WORK/out" 2>&1; }
+# A link left from before the folder was moved.
+ln -s "$REPO/set-pieces/gaf-talk" "$home6/.claude/skills/gaf-talk"
+# And hooks and a Codex section that always-on wrote there back then.
+mkdir "$home6/.codex"
+HOME="$home6" "$REPO/install.sh" >/dev/null
+HOME="$home6" "$REPO/always-on.sh" >/dev/null
+moved_run install.sh
+check "workflows are linked into the moved folder" yes "$([ -L "$moved/skills/gaf-attack" ] && echo yes)"
+moved_run doctor.sh
+check "doctor looks there too" yes "$(has "^ok    $moved/skills/gaf-attack" "$WORK/out")"
+printf '{"type":"user","timestamp":"2026-01-02T10:00:00Z","cwd":"/work/shop","message":{"content":"hello"}}\n' \
+  >"$moved/projects/-work-shop/one.jsonl"
+moved_run bin/history stats
+check "history reads it" yes "$(has '^shop: sessions 1' "$WORK/out")"
+moved_run uninstall.sh
+check "uninstall removes the links there" 0 "$(count_links "$moved")"
+check "and the ones left in ~/.claude" 0 "$(count_links "$home6/.claude")"
+check "and the hooks left there" 0 "$(grep -c 'bin/rules plain' "$home6/.claude/settings.json")"
+check "and the Codex section" no "$(has GAFFER_START "$home6/.codex/AGENTS.md")"
+
+# Hooks written by an earlier gaffer, with a part that has since gone.
+home7="$WORK/home7"
+mkdir -p "$home7/.claude"
+HOME="$home7" "$REPO/install.sh" >/dev/null
+echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"~/.gaffer/bin/rules plain retired"}]}]}}' \
+  >"$home7/.claude/settings.json"
+HOME="$home7" "$REPO/doctor.sh" >"$WORK/out" 2>&1
+check "doctor reports old hooks" yes "$(has '^FIX.*run always-on.sh' "$WORK/out")"
+HOME="$home7" "$REPO/always-on.sh" >/dev/null
+check "always-on replaces them" no "$(has 'plain retired' "$home7/.claude/settings.json")"
+"$REPO/bin/rules" plain retired >"$WORK/out" 2>&1
+check "a retired part does not fail its hook" 0 $?
+check "and says what to do" yes "$(has 'run always-on.sh' "$WORK/out")"
+# Every hook always-on writes is one that rules knows.
+while IFS= read -r command; do
+  (HOME="$home7" bash -c "$command") >"$WORK/out" 2>&1
+  code=$?
+  check "the hook runs: $command" 0,no "$code,$(has 'no longer has' "$WORK/out")"
+done < <(python3 -I -c 'import json, sys
+for group in json.load(open(sys.argv[1]))["hooks"]["SessionStart"]:
+    for hook in group["hooks"]:
+        print(hook["command"])' "$home7/.claude/settings.json")
+# Without python3, uninstall cannot edit the files, so it has to say so.
+nopython="$WORK/nopython"
+mkdir "$nopython"
+for tool in bash dirname readlink grep rm; do ln -s "$(command -v "$tool")" "$nopython/$tool"; done
+HOME="$home7" PATH="$nopython" "$nopython/bash" "$REPO/uninstall.sh" >"$WORK/out" 2>&1
+check "uninstall without python3 stops while the rules are on" 1 $?
+check "and keeps gaffer linked" yes "$([ -L "$home7/.gaffer" ] && echo yes)"
+
 "$REPO/bin/rules" plain >"$WORK/out"
 check "plain rules hold the opinions" yes "$(has '^change-size:' "$WORK/out")"
 check "and no workflow limits" no "$(has 'Never merge, push or deploy' "$WORK/out")"
@@ -178,6 +278,25 @@ for tool in bash cat dirname git; do ln -s "$(command -v "$tool")" "$tools/$tool
 (cd "$pyproject" && PATH="$broken:$tools" "$tools/bash" "$REPO/bin/rules" plain habits) >"$WORK/out" 2>&1
 check "and rules say so when stack habits cannot load" yes "$(has 'stack habits were not loaded' "$WORK/out")"
 rm -r "$GAFFER_PROFILE/stacks"
+
+# Every script passes over it, not only history.
+home8="$WORK/home8"
+mkdir -p "$home8/.claude"
+HOME="$home8" "$REPO/install.sh" >/dev/null
+broken_run() { HOME="$home8" PATH="$broken:$PATH" "$REPO/$1" >"$WORK/out" 2>&1; }
+broken_run always-on.sh
+check "always-on passes over a broken python3" 0 $?
+broken_run doctor.sh
+check "so does doctor" yes "$(has 'rules in plain sessions: Claude Code' "$WORK/out")"
+broken_run always-off.sh
+check "and always-off" 0 $?
+broken_run always-on.sh
+broken_run uninstall.sh
+check "and uninstall" 0,0 "$?,$(grep -c 'bin/rules plain' "$home8/.claude/settings.json")"
+check "squads and agent tests read answers with it too" hi "$(
+  printf '{"type":"result","result":"hi"}\n' >"$WORK/answer.log"
+  PATH="$broken:$PATH" bash -c '. "$1/bin/agent.sh"; claude_result "$2"' _ "$REPO" "$WORK/answer.log"
+)"
 
 # --- the skills agree with each other
 # The patterns below match text in the skills, so nothing should expand.
@@ -219,12 +338,16 @@ bin="$WORK/bin"
 mkdir "$bin"
 cat >"$bin/codex" <<'FAKE'
 #!/bin/bash
-[ "$1 $2" = "login status" ] && exit 0
+[ "$1 $2" = "login status" ] && exit "${FAKE_LOGIN:-0}"
+copy="" role=codex
 while [ $# -gt 0 ]; do
   case "$1" in -C) copy="$2" ;; -o) reply="$2" ;; esac
   shift
 done
 cat >"$SEEN/prompt"
+[ -n "$copy" ] || role=codex-worker
+echo "$role ${GAFFER_NO_PLAIN:-unset}" >>"$SEEN/marks"
+[ -z "${FAKE_DURING:-}" ] || bash -c "$FAKE_DURING"
 echo "$copy" >"$SEEN/copy"
 (cd "$copy" && find . -type f) >"$SEEN/files"
 sleep "${FAKE_SLEEP:-0}"
@@ -235,6 +358,7 @@ cat >"$bin/claude" <<'FAKE'
 #!/bin/bash
 [ "$1 $2" = "auth status" ] && echo '"loggedIn": true' && exit 0
 cat >"$SEEN/prompt"
+echo "claude ${GAFFER_NO_PLAIN:-unset}" >>"$SEEN/marks"
 printf '%b' "$FAKE_REPLY"
 exit "${FAKE_EXIT:-0}"
 FAKE
@@ -263,7 +387,7 @@ mkdir .serena && printf 'MARK-SERENA\n' >.serena/project.yml
 
 SEEN="$WORK/seen"
 mkdir "$SEEN"
-export SEEN
+export SEEN GAFFER_REPO="$REPO"
 # ref REVIEWER REPLY: prints the exit code. Scanners are not on this PATH.
 ref() {
   PATH="$bin:/usr/bin:/bin" XDG_CACHE_HOME="$WORK/cache" FAKE_REPLY="$2" "$REPO/bin/referee" "$1" main >"$WORK/out" 2>&1
@@ -279,6 +403,13 @@ for who in codex claude; do
   check "$who: PLAY ON with a problem" 1 "$(ref $who '- [RED] app.py:1 - x\nRESULT: PLAY ON\n')"
   check "$who: problem without a line" 1 "$(ref $who '- [RED] app.py - x\nRESULT: RED\n')"
   check "$who: reviewer fails" 1 "$(FAKE_EXIT=7 ref $who 'RESULT: PLAY ON\n')"
+done
+
+# gaffer's own agents must not load the rules meant for plain sessions.
+marked() { grep "^$1 " "$SEEN/marks" | tail -n 1; }
+for who in codex claude; do
+  ref $who 'RESULT: PLAY ON\n' >/dev/null
+  check "the $who reviewer is marked as gaffer's own" "$who 1" "$(marked $who)"
 done
 
 ref codex 'RESULT: PLAY ON\n' >/dev/null
@@ -311,10 +442,43 @@ else
   echo "skip time limit: no timeout command"
 fi
 
+# The record says what was reviewed, and nothing once a later review fails.
+recorded() { cut -d ' ' -f "$1" .git/gaffer-review; }
+git init -q -b main "$WORK/record" && cd "$WORK/record" || exit 1
+git config user.name test
+git config user.email test@example.invalid
+printf 'x = 1\n' >app.py
+git add . && git commit -q -m one
+git checkout -q -b change
+printf 'x = 2\n' >app.py
+ref codex 'RESULT: PLAY ON\n' >/dev/null
+check "a review of uncommitted changes covers no commit" uncommitted "$(recorded 1)"
+git commit -q -am two
+reviewed_head="$(git rev-parse HEAD)"
+FAKE_DURING='git commit -q --allow-empty -m during' ref codex 'RESULT: PLAY ON\n' >/dev/null
+check "a commit made during a review is not covered" "$reviewed_head" "$(recorded 1)"
+ref codex '- [YELLOW] app.py:1 - x\nRESULT: YELLOW\n' >/dev/null
+check "a verdict is recorded" yellow "$(recorded 3)"
+FAKE_LOGIN=1 ref codex 'RESULT: PLAY ON\n' >/dev/null
+check "a signed-out reviewer clears the old verdict" none "$(recorded 3)"
+ref codex '- [YELLOW] app.py:1 - x\nRESULT: YELLOW\n' >/dev/null
+
 printf '#!/bin/bash\nexit 2\n' >"$bin/betterleaks"
 chmod +x "$bin/betterleaks"
 check "broken scanner means no review" 1 "$(ref codex 'RESULT: PLAY ON\n')"
+check "and clears the old verdict" none "$(recorded 3)"
 rm "$bin/betterleaks"
+ref codex '- [YELLOW] app.py:1 - x\nRESULT: YELLOW\n' >/dev/null
+PATH="$bin:/usr/bin:/bin" REFEREE_TIMEOUT=soon "$REPO/bin/referee" codex main >/dev/null 2>&1
+check "so does a bad time limit" none "$(recorded 3)"
+ref codex '- [YELLOW] app.py:1 - x\nRESULT: YELLOW\n' >/dev/null
+"$REPO/bin/referee" nobody >/dev/null 2>&1
+check "and a bad reviewer name" none "$(recorded 3)"
+ref codex '- [YELLOW] app.py:1 - x\nRESULT: YELLOW\n' >/dev/null
+chmod 444 .git/gaffer-review
+ref codex '- [RED] app.py:1 - x\nRESULT: RED\n' >/dev/null
+check "a read-only record is still replaced" red "$(recorded 3)"
+cd "$project" || exit 1
 
 for tool in betterleaks gitleaks; do
   real="$(command -v "$tool")" || { echo "skip $tool: not installed"; continue; }
@@ -428,13 +592,16 @@ cp "$bin/codex" "$team/codex"
 cat >"$team/claude" <<'FAKE'
 #!/bin/bash
 printf '%s\n' "$2" >"$SEEN/request-${PWD##*/}"
+echo "worker ${GAFFER_NO_PLAIN:-unset}" >>"$SEEN/marks"
 printf '%s\n' "$@" >"$SEEN/args-${PWD##*/}"
 code=0
 bash "$SEEN/do-${PWD##*/}" >/dev/null || code=$?
 # As if the time limit struck while a line was being written.
 [ "$code" != 124 ] || { printf '{"type":"res'; exit 124; }
 [ "$code" = 0 ] || exit 1
-echo '{"type":"tool","text":"Reviewer: codex, base: x\nRESULT: PLAY ON"}'
+# The real referee, with the fake codex above as the reviewer.
+FAKE_REPLY="${REVIEW_REPLY-RESULT: PLAY ON\n}" "$GAFFER_REPO/bin/referee" codex "${REVIEW_BASE:-main}" >/dev/null 2>&1
+[ ! -f "$SEEN/after-${PWD##*/}" ] || bash "$SEEN/after-${PWD##*/}" >/dev/null
 echo '{"type":"result","result":"Done: it\nNot done: -\nQuestions: -"}'
 FAKE
 chmod +x "$team/claude"
@@ -482,6 +649,7 @@ allows() { if grep -qxF -e "$1" "$SEEN/args-first"; then echo yes; else echo no;
 check "a planned command is allowed" yes "$(allows 'Bash(test -f a.txt:*)')"
 check "so is each part of a joined line" yes "$(allows 'Bash(test -f b.txt:*)')"
 check "but not every use of its first word" no "$(allows 'Bash(test:*)')"
+check "the claude worker is marked too" "worker 1" "$(marked worker)"
 check "good work passes" 0 "$(tm check good)"
 check "the fix test fails on old code" yes "$(has 'ok   first: its tests fail' "$WORK/out")"
 check "the parts are combined and reviewed" 0 "$(tm combine good codex)"
@@ -545,6 +713,55 @@ tm start late claude >/dev/null
 tm status late >/dev/null
 check "a timed out agent keeps its exit code" yes \
   "$(has 'second: failed with exit code 124' "$WORK/out")"
+# What the review said comes from the referee's record, not from the log.
+new_app "$WORK/app6"
+plan seen 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+REVIEW_REPLY='Looks good.\n' tm start seen claude >/dev/null
+check "a review with no result fails the check" 1 "$(tm check seen)"
+check "and counts as not run" yes "$(has 'FAIL first: a review ran' "$WORK/out")"
+new_app "$WORK/app7"
+plan moved 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+echo "echo more >>a.txt && git commit -qam late" >"$SEEN/after-first"
+echo "echo more >>tasks/second.md && git commit -qam note" >"$SEEN/after-second"
+tm start moved claude >/dev/null
+tm check moved >/dev/null
+check "code changed after PLAY ON is caught" yes "$(has 'FAIL first: the review covers' "$WORK/out")"
+check "a task note after it is fine" yes "$(has 'ok   second: the review covers' "$WORK/out")"
+rm "$SEEN/after-first" "$SEEN/after-second"
+new_app "$WORK/app8"
+plan fixed 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+echo "echo '# more' >>tests/a.sh && git commit -qam small" >"$SEEN/after-first"
+REVIEW_REPLY='- [YELLOW] a.txt:1 - x\nRESULT: YELLOW\n' tm start fixed claude >/dev/null
+check "a small fix after YELLOW still passes" 0 "$(tm check fixed)"
+rm "$SEEN/after-first"
+# A review of the last commit only leaves the earlier ones unseen.
+new_app "$WORK/app10"
+plan part 'b.txt' >/dev/null
+echo "echo good >a.txt && git commit -qam early && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+REVIEW_BASE=HEAD~1 tm start part claude >/dev/null
+tm check part >/dev/null
+check "a review of part of the branch is caught" yes "$(has 'FAIL first: the review covers' "$WORK/out")"
+# Rewriting the reviewed commit leaves nothing that was reviewed.
+new_app "$WORK/app11"
+plan swapped 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+echo "echo other >>a.txt && git commit -q --amend -am replaced" >"$SEEN/after-first"
+REVIEW_REPLY='- [YELLOW] a.txt:1 - x\nRESULT: YELLOW\n' tm start swapped claude >/dev/null
+tm check swapped >/dev/null
+check "a commit replaced after YELLOW is caught" yes "$(has 'FAIL first: the review covers' "$WORK/out")"
+rm "$SEEN/after-first"
+new_app "$WORK/app9"
+plan codexer 'b.txt' >/dev/null
+tm start codexer codex >/dev/null
+check "and so is the codex worker" "codex-worker 1" "$(marked codex-worker)"
 cd "$project" || exit 1
 
 # --- which agent tests a change asks for

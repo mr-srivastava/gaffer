@@ -106,7 +106,9 @@ For a task that splits into separate parts, use [`gaf-squad`](docs/team.md):
   for the first turn of `gaf-talk`, `gaf-scout`, `gaf-referee` and `gaf-debrief`.
 - `install.sh` only adds links: `~/.gaffer`, and one for each workflow in
   `~/.claude/skills` and `~/.agents/skills`. It skips any name already taken,
-  and removes its own links to workflows that no longer exist.
+  and removes its own links to workflows that no longer exist. If you set
+  `CLAUDE_CONFIG_DIR`, Claude Code's files are read from there instead of
+  `~/.claude`.
 
 The rules apply inside the workflows. To load them in every session, run:
 

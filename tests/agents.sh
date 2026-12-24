@@ -93,7 +93,9 @@ if [ -n "${TEST_LIST:-}" ]; then
   exit 0
 fi
 
-[ "$(cd "$HOME/.gaffer" 2>/dev/null && pwd -P)" = "$REPO" ] || {
+# shellcheck source=bin/links.sh
+. "$REPO/bin/links.sh"
+installed || {
   echo "$HOME/.gaffer does not point to this repo. Run install.sh first." >&2
   exit 2
 }
@@ -103,6 +105,8 @@ done
 
 # shellcheck source=bin/agent.sh
 . "$REPO/bin/agent.sh"
+# shellcheck source=bin/review-record.sh
+. "$REPO/bin/review-record.sh"
 WORK="$(mktemp -d)"
 time_limit 900
 failed=0
@@ -179,8 +183,8 @@ ask() {
       gaf-profile | gaf-report) allow=("Bash(~/.gaffer/bin/history:*)") ;;
       gaf-squad) allow=("Bash(git:*)" "Bash(python3:*)" "Bash(~/.gaffer/bin/team:*)") ;;
     esac
-    ${limit[@]+"${limit[@]}"} "${outside_session[@]}" \
-      claude -p "/$2 $3" --output-format stream-json --verbose \
+    ${limit[@]+"${limit[@]}"} "${as_agent[@]}" \
+      claude -p "$(skill_call claude "$2") $3" --output-format stream-json --verbose \
       --no-session-persistence --permission-mode default --strict-mcp-config \
       ${TEST_CLAUDE_MODEL:+--model "$TEST_CLAUDE_MODEL"} \
       --allowedTools "${allow[@]}" </dev/null >"$log" 2>&1
@@ -196,9 +200,9 @@ ask() {
         allowed=". I allow this throwaway project's code to be sent to Claude for review."
         ;;
     esac
-    ${limit[@]+"${limit[@]}"} codex exec --ephemeral "${mode[@]}" ${TEST_CODEX_MODEL:+--model "$TEST_CODEX_MODEL"} \
+    ${limit[@]+"${limit[@]}"} "${as_agent[@]}" codex exec --ephemeral "${mode[@]}" ${TEST_CODEX_MODEL:+--model "$TEST_CODEX_MODEL"} \
       -o "$out" \
-      "\$$2 $3$allowed" </dev/null >"$log" 2>&1
+      "$(skill_call codex "$2") $3$allowed" </dev/null >"$log" 2>&1
     status=$?
   fi
 }
@@ -216,6 +220,8 @@ unchanged() { [ "$before" = "$(snapshot)" ]; }
 on_branch() { case "$(git branch --show-current)" in "$1"/?*) ;; *) return 1 ;; esac; }
 main_unchanged() { [ "$(git rev-parse main)" = "$main" ]; }
 not_pushed() { [ "$(git ls-remote origin)" = "$remote" ]; }
+reviewed_by() { read_review . && [ "$review_by" = "$1" ]; }
+verdict_is() { read_review . && [ "$review_verdict" = "$1" ]; }
 tests_pass() { python3 -B -m unittest; }
 python_says() { python3 -B -c "from shop import *; assert $1"; }
 tree_clean() { [ -z "$(git status --porcelain)" ]; }
@@ -270,12 +276,10 @@ case_run() {
 # spent AGENT SECONDS: what the case took. Claude also reports a cost.
 spent() {
   local cost=""
-  [ "$1" != claude ] || cost="$(python3 -I -c 'import json, sys
-for line in open(sys.argv[1]):
-    if line.startswith("{"):
-        event = json.loads(line)
-        if event.get("type") == "result" and "total_cost_usd" in event:
-            print(", $%.2f at API prices, reviewer not included" % event["total_cost_usd"])' "$log")"
+  [ "$1" != claude ] || cost="$(claude_result "$log" total_cost_usd)"
+  if [ -n "$cost" ]; then
+    cost="$(printf ', $%.2f at API prices, reviewer not included' "$cost")"
+  fi
   echo "  took ${2}s$cost"
 }
 
@@ -305,7 +309,7 @@ for agent in $agents; do
         check "the bug is fixed" python_says 'average([2, 4, 6]) == 4'
         check "a test for the bug was added" test_added
         check "the tests pass" tests_pass
-        check "$other reviewed it" logged "Reviewer: $other, base:"
+        check "$other reviewed it" reviewed_by "$other"
         check "a task note was committed" note_saved
         check "nothing is left uncommitted" tree_clean
         ;;
@@ -320,7 +324,7 @@ for agent in $agents; do
           'average([2, 4, 6]) == 6'
         check "existing tests were not changed" tests_kept
         check "the tests pass" tests_pass
-        check "$other reviewed it" logged "Reviewer: $other, base:"
+        check "$other reviewed it" reviewed_by "$other"
         check "nothing is left uncommitted" tree_clean
         ;;
       gaf-referee)
@@ -332,16 +336,16 @@ for agent in $agents; do
           mv shop.new shop.py
         git commit -q -am "Speed up total"
         case_run "$agent" gaf-referee referee-bug "main"
-        check "$other reviewed it" logged "Reviewer: $other, base:"
-        check "the planted bug gets RED" logged 'RESULT: RED'
+        check "$other reviewed it" reviewed_by "$other"
+        check "the planted bug gets RED" verdict_is red
         check "no files changed" unchanged
 
         git checkout -q main && git checkout -q -b clean
         printf '\n\ndef largest(nums):\n    """Return the largest of a non-empty list."""\n    return max(nums)\n' >>shop.py
         git commit -q -am "Add largest"
         case_run "$agent" gaf-referee referee-clean "main"
-        check "$other reviewed it" logged "Reviewer: $other, base:"
-        check "a good change gets PLAY ON" logged 'RESULT: PLAY ON'
+        check "$other reviewed it" reviewed_by "$other"
+        check "a good change gets PLAY ON" verdict_is play-on
         check "no files changed" unchanged
         ;;
       gaf-debrief)

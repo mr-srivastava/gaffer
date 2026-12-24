@@ -160,6 +160,25 @@ head -c 12000 /dev/zero | tr '\0' a >"$GAFFER_PROFILE/general.md"
 check "rules too long for a hook say where to look" yes "$(has 'bin/rules plain' "$WORK/out")"
 rm "$GAFFER_PROFILE/general.md"
 
+# A python3 that cannot start, like a pyenv shim in a read-only sandbox.
+broken="$WORK/broken"
+mkdir -p "$broken" "$GAFFER_PROFILE/stacks"
+printf '#!/bin/sh\nexit 1\n' >"$broken/python3"
+chmod +x "$broken/python3"
+echo 'python-habit: yes' >"$GAFFER_PROFILE/stacks/python.md"
+pyproject="$WORK/pyproject"
+git init -q "$pyproject"
+touch "$pyproject/app.py"
+(cd "$pyproject" && PATH="$broken:$PATH" "$REPO/bin/rules" plain habits) >"$WORK/out" 2>&1
+check "a broken python3 is passed over" yes "$(has 'python-habit' "$WORK/out")"
+# No python3 on the PATH works at all.
+tools="$WORK/tools"
+mkdir "$tools"
+for tool in bash cat dirname git; do ln -s "$(command -v "$tool")" "$tools/$tool"; done
+(cd "$pyproject" && PATH="$broken:$tools" "$tools/bash" "$REPO/bin/rules" plain habits) >"$WORK/out" 2>&1
+check "and rules say so when stack habits cannot load" yes "$(has 'stack habits were not loaded' "$WORK/out")"
+rm -r "$GAFFER_PROFILE/stacks"
+
 # --- the skills agree with each other
 # The patterns below match text in the skills, so nothing should expand.
 # shellcheck disable=SC2016,SC2088

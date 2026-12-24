@@ -8,5 +8,13 @@
 #          --last N, --session ID|current
 set -eu
 here="$(cd "$(dirname "$0")" && pwd -P)"
-command -v python3 >/dev/null || { echo "history: python3 is not installed" >&2; exit 1; }
-exec python3 -I "$here/../lib/history.py" "$@"
+# The first python3 on the PATH may not start: a pyenv shim cannot in a
+# read-only sandbox. Use the first one that does.
+found=""
+while IFS= read -r python; do
+  "$python" -I -c '' >/dev/null 2>&1 || continue
+  found="$python"
+  break
+done < <(type -a -P python3)
+[ -n "$found" ] || { echo "history: no python3 that runs was found" >&2; exit 1; }
+exec "$found" -I "$here/../lib/history.py" "$@"

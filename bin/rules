@@ -21,10 +21,15 @@ style() { show "playing-style.md" "$home/playing-style.md"; }
 habits() {
   printf '\nProfile folder: %s\n' "$profile"
   [ ! -f "$profile/general.md" ] || show "your general habits" "$profile/general.md"
-  if [ -d "$profile/stacks" ] && command -v python3 >/dev/null; then
-    for stack in $("$home/bin/history" stacks "$project"); do
-      [ ! -f "$profile/stacks/$stack.md" ] || show "your $stack habits" "$profile/stacks/$stack.md"
-    done
+  if [ -d "$profile/stacks" ]; then
+    local found stack
+    if found="$("$home/bin/history" stacks "$project" 2>&1)"; then
+      for stack in $found; do
+        [ ! -f "$profile/stacks/$stack.md" ] || show "your $stack habits" "$profile/stacks/$stack.md"
+      done
+    else
+      printf '\n(Your stack habits were not loaded: %s)\n' "$(tail -n 1 <<<"$found")"
+    fi
   fi
   show "tactical-tweaks.md" "$home/tactical-tweaks.md"
 }

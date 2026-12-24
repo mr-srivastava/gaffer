@@ -438,6 +438,16 @@ fi
 
 # The record says what was reviewed, and nothing once a later review fails.
 recorded() { cut -d ' ' -f "$1" .git/gaffer-review; }
+git init -q -b main "$WORK/record" && cd "$WORK/record" || exit 1
+git config user.name test
+git config user.email test@example.invalid
+printf 'x = 1\n' >app.py
+git add . && git commit -q -m one
+git checkout -q -b change
+printf 'x = 2\n' >app.py
+ref codex 'RESULT: PLAY ON\n' >/dev/null
+check "a review of uncommitted changes covers no commit" uncommitted "$(recorded 1)"
+git commit -q -am two
 reviewed_head="$(git rev-parse HEAD)"
 FAKE_DURING='git commit -q --allow-empty -m during' ref codex 'RESULT: PLAY ON\n' >/dev/null
 check "a commit made during a review is not covered" "$reviewed_head" "$(recorded 1)"
@@ -452,6 +462,17 @@ chmod +x "$bin/betterleaks"
 check "broken scanner means no review" 1 "$(ref codex 'RESULT: PLAY ON\n')"
 check "and clears the old verdict" none "$(recorded 3)"
 rm "$bin/betterleaks"
+ref codex '- [YELLOW] app.py:1 - x\nRESULT: YELLOW\n' >/dev/null
+PATH="$bin:/usr/bin:/bin" REFEREE_TIMEOUT=soon "$REPO/bin/referee" codex main >/dev/null 2>&1
+check "so does a bad time limit" none "$(recorded 3)"
+ref codex '- [YELLOW] app.py:1 - x\nRESULT: YELLOW\n' >/dev/null
+"$REPO/bin/referee" nobody >/dev/null 2>&1
+check "and a bad reviewer name" none "$(recorded 3)"
+ref codex '- [YELLOW] app.py:1 - x\nRESULT: YELLOW\n' >/dev/null
+chmod 444 .git/gaffer-review
+ref codex '- [RED] app.py:1 - x\nRESULT: RED\n' >/dev/null
+check "a read-only record is still replaced" red "$(recorded 3)"
+cd "$project" || exit 1
 
 for tool in betterleaks gitleaks; do
   real="$(command -v "$tool")" || { echo "skip $tool: not installed"; continue; }
@@ -702,8 +723,8 @@ echo "echo more >>a.txt && git commit -qam late" >"$SEEN/after-first"
 echo "echo more >>tasks/second.md && git commit -qam note" >"$SEEN/after-second"
 tm start moved claude >/dev/null
 tm check moved >/dev/null
-check "code changed after PLAY ON is caught" yes "$(has 'FAIL first: no code changed after' "$WORK/out")"
-check "a task note after it is fine" yes "$(has 'ok   second: no code changed after' "$WORK/out")"
+check "code changed after PLAY ON is caught" yes "$(has 'FAIL first: the review covers' "$WORK/out")"
+check "a task note after it is fine" yes "$(has 'ok   second: the review covers' "$WORK/out")"
 rm "$SEEN/after-first" "$SEEN/after-second"
 new_app "$WORK/app8"
 plan fixed 'b.txt' >/dev/null

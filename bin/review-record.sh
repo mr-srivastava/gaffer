@@ -4,13 +4,17 @@
 # squads and the agent tests read it. It lives in the worktree's git folder, so
 # it is never committed. Works with bash 3.2.
 
+# git status of FOLDER, without the folder a coding tool creates for itself
+dirty() { git -C "$1" status --porcelain | grep -v '^?? \.serena/' || true; }
+
 # record_review COMMIT REVIEWER VERDICT, in the project. COMMIT is HEAD as the
-# review began. VERDICT is none until there is one, then play-on, yellow or red.
+# review began, or uncommitted if there was more than HEAD to review. VERDICT is
+# none until there is one, then play-on, yellow or red. It replaces the file, so
+# that an old verdict cannot stay behind in one that is read only.
 record_review() {
   local file
   file="$(git rev-parse --git-path gaffer-review)"
-  printf '%s %s %s\n' "$1" "$2" "$3" >"$file" ||
-    echo "referee: could not record the review" >&2
+  printf '%s %s %s\n' "$1" "$2" "$3" >"$file.new" && mv -f "$file.new" "$file"
 }
 
 # read_review FOLDER: sets review_commit, review_by and review_verdict. Fails if

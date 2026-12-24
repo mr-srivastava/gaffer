@@ -42,9 +42,11 @@ reviewed() { read_review "$run/wt/$1"; }
 
 not_red() { read_review "$run/wt/$1" && [ "$review_verdict" != red ]; }
 
-# Fixes for YELLOW problems need no new review. Task notes never do.
+# The review must cover a commit. After it, fixes for YELLOW problems need no new
+# one, and task notes never do.
 reviewed_all() {
   read_review "$run/wt/$1" || return 1
+  [ "$review_commit" != uncommitted ] || return 1
   [ "$review_verdict" = play-on ] || return 0
   local later
   later="$(git diff --name-only --no-renames "$review_commit" "$(branch "$1")")" || return 1
@@ -94,7 +96,7 @@ check() {
     mark "$task" "it saved a task note" has_note "$task"
     mark "$task" "a review ran" reviewed "$task"
     mark "$task" "its last review is not RED" not_red "$task"
-    mark "$task" "no code changed after its PLAY ON" reviewed_all "$task"
+    mark "$task" "the review covers its code" reviewed_all "$task"
     mark "$task" "nothing was pushed" not_pushed
     mark "$task" "the checks pass" checks_pass "$run/wt/$task" "$run/task/$task/check.log"
     [ "$(field "$task" kind)" != fix ] ||

@@ -15,6 +15,11 @@ here="$(cd "$(dirname "$0")" && pwd -P)"
 # shellcheck source=bin/review-record.sh
 . "$here/review-record.sh"
 
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not a git repository"
+cd "$root"
+# Before anything can fail, so that no older verdict outlives this attempt.
+record_review - - none || die "cannot record the review"
+
 [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: referee <claude|codex> [base-branch]"
 reviewer="$1"
 
@@ -27,19 +32,16 @@ case "$seconds" in '' | *[!0-9]*) die "REFEREE_TIMEOUT must be a number of secon
 time_limit "$seconds"
 [ ${#limit[@]} -gt 0 ] || echo "referee: no timeout command found, running without a time limit" >&2
 
-root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not a git repository"
-cd "$root"
-
-# Before anything can fail, so that no older verdict outlives this attempt.
-reviewed_head="$(git rev-parse -q --verify HEAD || true)"
-[ -z "$reviewed_head" ] || record_review "$reviewed_head" "$reviewer" none
-
 command -v "$reviewer" >/dev/null || die "$reviewer is not installed"
 case "$reviewer" in
   claude) claude auth status 2>/dev/null | grep '"loggedIn": *true' >/dev/null ||
     die "claude is not signed in" ;;
   codex) codex login status >/dev/null 2>&1 || die "codex is not signed in" ;;
 esac
+
+# The squad checks compare commits, so only a clean tree covers one.
+reviewed_head=uncommitted
+[ -n "$(dirty "$root")" ] || reviewed_head="$(git rev-parse -q --verify HEAD || echo uncommitted)"
 
 base="${2:-}"
 if [ -z "$base" ]; then
@@ -300,17 +302,17 @@ tagged="$(count '\[(RED|YELLOW)\]')"
 case "$verdict" in
   "RESULT: PLAY ON")
     [ "$tagged" -eq 0 ] || die "PLAY ON but problems listed"
-    record_review "$reviewed_head" "$reviewer" play-on
+    record_review "$reviewed_head" "$reviewer" play-on || die "cannot record the review"
     exit 0
     ;;
   "RESULT: YELLOW")
     [ "$red" -eq 0 ] && [ "$yellow" -gt 0 ] || die "result does not match problems"
-    record_review "$reviewed_head" "$reviewer" yellow
+    record_review "$reviewed_head" "$reviewer" yellow || die "cannot record the review"
     exit 10
     ;;
   "RESULT: RED")
     [ "$red" -gt 0 ] || die "RED but no problem listed"
-    record_review "$reviewed_head" "$reviewer" red
+    record_review "$reviewed_head" "$reviewer" red || die "cannot record the review"
     exit 20
     ;;
   *) die "no clear result" ;;

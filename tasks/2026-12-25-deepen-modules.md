@@ -24,3 +24,26 @@ Done when `tests/run.sh` passes with a test for each new behavior. Agent tests
   pass, because the attack workflow allows fixing YELLOW without a new review.
 - Commits that only touch `tasks/` never need a new review.
 - One commit for each candidate.
+
+## Decisions
+- The review record lives in the worktree's git folder, not in an environment
+  variable, which a sandboxed agent may not pass on.
+- `team check` has a new row: no code changed after its PLAY ON.
+
+## Evidence
+- `tests/run.sh` passes, including shellcheck. New tests failed before each fix.
+- With `CLAUDE_CONFIG_DIR` set, Claude Code loads skills from that folder
+  (tried with a throwaway folder).
+- Codex review 1: RED. Recorded HEAD after the review, and an early failure kept
+  the old verdict. Both fixed, with tests.
+- Codex review 2: RED, not fixed (two reviews is the limit), see below.
+- Agent tests (`tests/agents.sh`) were not run: they use paid agents.
+
+## Open questions
+- RED, `bin/referee`: a review of uncommitted edits records HEAD. Dropping the
+  edits afterwards lets `team check` accept committed code nobody reviewed.
+  Smallest fix: if the tree is not clean, record that no commit is covered.
+- YELLOW, `bin/review-record.sh`: if the record cannot be written, an older
+  verdict stays.
+- YELLOW, `bin/referee`: a bad `REFEREE_TIMEOUT` stops the run before the old
+  verdict is cleared.

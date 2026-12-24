@@ -1,6 +1,7 @@
 #!/bin/bash
 # Prints the rules a workflow must follow. Works with bash 3.2.
-# Usage: rules [workflow...]
+# Usage: rules [workflow or part...]
+# A workflow is set-pieces/NAME/SKILL.md, a part is parts/NAME.md.
 set -eu
 
 home="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -20,5 +21,12 @@ for name in "$@"; do
   case "$name" in
     *[!a-z-]*) echo "rules: bad workflow name: $name" >&2; exit 2 ;;
   esac
-  show "$name workflow" "$home/set-pieces/$name/SKILL.md"
+  if [ -f "$home/set-pieces/$name/SKILL.md" ]; then
+    show "$name workflow" "$home/set-pieces/$name/SKILL.md"
+  elif [ -f "$home/parts/$name.md" ]; then
+    show "$name rules" "$home/parts/$name.md"
+  else
+    echo "rules: no workflow or part called $name" >&2
+    exit 2
+  fi
 done

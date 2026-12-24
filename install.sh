@@ -1,10 +1,12 @@
 #!/bin/bash
-# Links this repo into your home folder. Works with bash 3.2.
+# Links this repo into your home folder, and removes links to workflows that no
+# longer exist. Safe to run again. Works with bash 3.2.
 # Usage: ./install.sh
 set -eu
 
 REPO="$(cd "$(dirname "$0")" && pwd -P)"
-SKILL_DIRS=("$HOME/.claude/skills" "$HOME/.agents/skills")
+# shellcheck source=bin/links.sh
+. "$REPO/bin/links.sh"
 
 warn() { echo "warning: $*" >&2; }
 
@@ -26,19 +28,14 @@ link() {
   fi
 }
 
-install() {
-  link "$REPO" "$HOME/.gaffer"
-  for skill in "$REPO"/set-pieces/*/; do
-    skill="${skill%/}"
-    [ -d "$skill" ] || continue
-    for dir in "${SKILL_DIRS[@]}"; do
-      link "$skill" "$dir/${skill##*/}"
-    done
-  done
-}
-
 [ $# -eq 0 ] || {
   echo "usage: $0 (to remove the links, run uninstall.sh)" >&2
   exit 2
 }
-install
+
+while IFS= read -r entry; do
+  [ -z "$entry" ] || { rm "$entry" && echo "removed old link: $entry"; }
+done < <(stale)
+while IFS="$(printf '\t')" read -r destination source; do
+  link "$source" "$destination"
+done < <(wanted)

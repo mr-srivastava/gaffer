@@ -10,10 +10,9 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
 
 You lead the work. You do not write the code yourself.
 
-1. Run `~/.gaffer/bin/rules` as a command on its own, and follow what
+1. Run `~/.gaffer/bin/rules clean-tree` as a command on its own, and follow what
    it prints. Do not read those files yourself.
-2. Run `git status --porcelain`. If there is any output, stop and ask. Do not
-   commit, stash, move or delete those changes. Ignore `.serena/`.
+2. Follow the clean tree rules printed in step 1.
 3. Read enough of the project to split the task into 1 to 3 parts that can be
    built at the same time. No two parts may need the same file, and no part may
    need another part's result. If the task cannot be split like that, say so and
@@ -70,5 +69,3 @@ You lead the work. You do not write the code yourself.
     Take pass or fail from the script, not from what an agent says about itself.
 
 Run `~/.gaffer/bin/team clean NAME` only when the user asks.
-End your answer as the shared rules say, including the names of the opinions
-you applied.

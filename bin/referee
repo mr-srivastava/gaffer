@@ -18,7 +18,7 @@ here="$(cd "$(dirname "$0")" && pwd -P)"
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not a git repository"
 cd "$root"
 # Before anything can fail, so that no older verdict outlives this attempt.
-record_review - - none || die "cannot record the review"
+record_review - - none - || die "cannot record the review"
 
 [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: referee <claude|codex> [base-branch]"
 reviewer="$1"
@@ -302,17 +302,17 @@ tagged="$(count '\[(RED|YELLOW)\]')"
 case "$verdict" in
   "RESULT: PLAY ON")
     [ "$tagged" -eq 0 ] || die "PLAY ON but problems listed"
-    record_review "$reviewed_head" "$reviewer" play-on || die "cannot record the review"
+    record_review "$reviewed_head" "$reviewer" play-on "$start" || die "cannot record the review"
     exit 0
     ;;
   "RESULT: YELLOW")
     [ "$red" -eq 0 ] && [ "$yellow" -gt 0 ] || die "result does not match problems"
-    record_review "$reviewed_head" "$reviewer" yellow || die "cannot record the review"
+    record_review "$reviewed_head" "$reviewer" yellow "$start" || die "cannot record the review"
     exit 10
     ;;
   "RESULT: RED")
     [ "$red" -gt 0 ] || die "RED but no problem listed"
-    record_review "$reviewed_head" "$reviewer" red || die "cannot record the review"
+    record_review "$reviewed_head" "$reviewer" red "$start" || die "cannot record the review"
     exit 20
     ;;
   *) die "no clear result" ;;

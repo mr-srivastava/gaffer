@@ -202,6 +202,10 @@ mkdir -p "$home6/.claude/skills" "$moved/projects/-work-shop"
 moved_run() { HOME="$home6" CLAUDE_CONFIG_DIR="$moved" XDG_CACHE_HOME="$WORK/cache" "$REPO/$1" "${@:2}" >"$WORK/out" 2>&1; }
 # A link left from before the folder was moved.
 ln -s "$REPO/set-pieces/gaf-talk" "$home6/.claude/skills/gaf-talk"
+# And hooks and a Codex section that always-on wrote there back then.
+mkdir "$home6/.codex"
+HOME="$home6" "$REPO/install.sh" >/dev/null
+HOME="$home6" "$REPO/always-on.sh" >/dev/null
 moved_run install.sh
 check "workflows are linked into the moved folder" yes "$([ -L "$moved/skills/gaf-attack" ] && echo yes)"
 moved_run doctor.sh
@@ -213,6 +217,8 @@ check "history reads it" yes "$(has '^shop: sessions 1' "$WORK/out")"
 moved_run uninstall.sh
 check "uninstall removes the links there" 0 "$(count_links "$moved")"
 check "and the ones left in ~/.claude" 0 "$(count_links "$home6/.claude")"
+check "and the hooks left there" 0 "$(grep -c 'bin/rules plain' "$home6/.claude/settings.json")"
+check "and the Codex section" no "$(has GAFFER_START "$home6/.codex/AGENTS.md")"
 
 # Hooks written by an earlier gaffer, with a part that has since gone.
 home7="$WORK/home7"
@@ -594,7 +600,7 @@ bash "$SEEN/do-${PWD##*/}" >/dev/null || code=$?
 [ "$code" != 124 ] || { printf '{"type":"res'; exit 124; }
 [ "$code" = 0 ] || exit 1
 # The real referee, with the fake codex above as the reviewer.
-FAKE_REPLY="${REVIEW_REPLY-RESULT: PLAY ON\n}" "$GAFFER_REPO/bin/referee" codex main >/dev/null 2>&1
+FAKE_REPLY="${REVIEW_REPLY-RESULT: PLAY ON\n}" "$GAFFER_REPO/bin/referee" codex "${REVIEW_BASE:-main}" >/dev/null 2>&1
 [ ! -f "$SEEN/after-${PWD##*/}" ] || bash "$SEEN/after-${PWD##*/}" >/dev/null
 echo '{"type":"result","result":"Done: it\nNot done: -\nQuestions: -"}'
 FAKE
@@ -733,6 +739,24 @@ echo "echo two >b.txt && $note" >"$SEEN/do-second"
 echo "echo '# more' >>tests/a.sh && git commit -qam small" >"$SEEN/after-first"
 REVIEW_REPLY='- [YELLOW] a.txt:1 - x\nRESULT: YELLOW\n' tm start fixed claude >/dev/null
 check "a small fix after YELLOW still passes" 0 "$(tm check fixed)"
+rm "$SEEN/after-first"
+# A review of the last commit only leaves the earlier ones unseen.
+new_app "$WORK/app10"
+plan part 'b.txt' >/dev/null
+echo "echo good >a.txt && git commit -qam early && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+REVIEW_BASE=HEAD~1 tm start part claude >/dev/null
+tm check part >/dev/null
+check "a review of part of the branch is caught" yes "$(has 'FAIL first: the review covers' "$WORK/out")"
+# Rewriting the reviewed commit leaves nothing that was reviewed.
+new_app "$WORK/app11"
+plan swapped 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+echo "echo other >>a.txt && git commit -q --amend -am replaced" >"$SEEN/after-first"
+REVIEW_REPLY='- [YELLOW] a.txt:1 - x\nRESULT: YELLOW\n' tm start swapped claude >/dev/null
+tm check swapped >/dev/null
+check "a commit replaced after YELLOW is caught" yes "$(has 'FAIL first: the review covers' "$WORK/out")"
 rm "$SEEN/after-first"
 new_app "$WORK/app9"
 plan codexer 'b.txt' >/dev/null

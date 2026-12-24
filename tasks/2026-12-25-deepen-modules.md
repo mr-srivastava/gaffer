@@ -42,13 +42,13 @@ Done when `tests/run.sh` passes with a test for each new behavior. Agent tests
   referee now clears the record before anything can fail, and a review of
   uncommitted changes covers no commit.
 - Codex review 3, of the whole branch: RED, not fixed.
+- Both RED findings of review 3 and its `uninstall.sh` one were fixed on
+  request, with tests. These last fixes were not reviewed, to stop the rounds.
+- The review record guards against skipped or botched reviews, not against an
+  agent that sets out to get around it.
 
 ## Open questions
-- RED, `bin/referee`: the record leaves out the base, so a review of only the
-  last commit passes `team check`.
-- RED, `bin/team-check.sh`: after YELLOW the reviewed commit is not compared, so
-  a branch replaced afterwards still passes.
-- YELLOW, `bin/referee`: edits made while the copy is being built can differ
-  from the recorded commit.
-- YELLOW, `uninstall.sh`: hooks written before `CLAUDE_CONFIG_DIR` changed stay
-  in the old folder.
+- `bin/referee`: edits made while the copy is being built can differ from the
+  recorded commit. The window is very short.
+- Hooks in a custom folder stay if `CLAUDE_CONFIG_DIR` is unset before
+  uninstalling: nothing records where they were written.

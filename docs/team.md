@@ -9,8 +9,8 @@ splits into parts that do not need the same files or each other's results.
    `gaf-attack` there.
 3. **Checks.** A script checks each branch: it finished, committed, changed only
    its own files, saved a note, was reviewed, pushed nothing and passes your
-   checks. A review counts only for committed code, and code changed after a
-   PLAY ON needs a new one. For a fix, the new tests must fail on the old code.
+   checks. A review counts only for committed code on the whole branch, and code
+   changed after a PLAY ON needs a new one. For a fix, the new tests must fail on the old code.
 4. **Combine.** If everything passed, the branches are merged into
    `team/<name>/combined`, which the other tool reviews as a whole. Nothing is
    merged into your branch.

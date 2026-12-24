@@ -42,11 +42,14 @@ reviewed() { read_review "$run/wt/$1"; }
 
 not_red() { read_review "$run/wt/$1" && [ "$review_verdict" != red ]; }
 
-# The review must cover a commit. After it, fixes for YELLOW problems need no new
-# one, and task notes never do.
+# The review must start no later than the run did and cover a commit that is
+# still on the branch. After it, fixes for YELLOW problems need no new review,
+# and task notes never do.
 reviewed_all() {
   read_review "$run/wt/$1" || return 1
   [ "$review_commit" != uncommitted ] || return 1
+  git merge-base --is-ancestor "$review_base" "$(cat "$run/base")" || return 1
+  git merge-base --is-ancestor "$review_commit" "$(branch "$1")" || return 1
   [ "$review_verdict" = play-on ] || return 0
   local later
   later="$(git diff --name-only --no-renames "$review_commit" "$(branch "$1")")" || return 1

@@ -8,19 +8,22 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
 
 # Attack
 
-1. Run `~/.gaffer/bin/rules clean-tree gaf-referee` as a command on its
+1. Run `~/.gaffer/bin/rules clean-tree match-plan gaf-referee` as a command on its
    own, and follow what it prints. Do not read those files yourself.
 2. Follow the clean tree rules printed in step 1.
 3. Note the current branch. It is the base branch. Create a new branch from it,
    named `build/short-name`. If that name is taken, pick another; do not reuse
    or delete the old branch. If the request names a branch you are already on,
-   stay on it and use the base branch the request gives.
+   stay on it and use the base branch the request gives. To continue a plan,
+   use the branches its note names.
 4. Run the project's existing checks. Note what already fails.
-5. If the task is unclear, write a plan and ask before coding.
+5. Size the task and follow the match plan rules printed in step 1.
 6. For a bug, write a test that fails because of it, and run it to see it fail
    before you change the code. This also applies to bugs that a review finds and
    to bugs the user asks you to fix later on this branch.
-7. Make the smallest change that works. Run the checks again.
+7. Make the change, sized as the opinions say. Run the checks again. Do not change
+   what a test expects unless the task changes that behavior, and say when you
+   do.
 8. Commit on the branch. Add files by name, only ones you changed.
 9. Review, unless the change only touches comments, docs or formatting, or a
    limit rules it out. Follow the referee workflow printed in step 1, with the
@@ -36,8 +39,11 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
      run the checks and commit.
    - If no review could run, do not stop here. Do step 10, and say that the
      change was not reviewed and why.
-10. Write `tasks/YYYY-MM-DD-name.md` with these headings: Goal, Decisions,
-    Evidence, Open questions. Evidence includes the check results and the review
-    result. Keep it short. Commit it.
+10. Finish the task note from the match plan rules, or write it now if there
+    was no plan, with these headings: Goal, Decisions, Evidence, Open
+    questions. Evidence includes the check results and the review result. Keep
+    it short. Commit it.
+11. If there was a plan, say for its goal and this phase what is done, not done
+    or changed, and list the assumptions.
 
 Leave the branch for the user to review.

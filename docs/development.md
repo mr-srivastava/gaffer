@@ -11,6 +11,12 @@ A rule is written once. Skills load it, they do not repeat it.
 | Shared by some workflows | `parts/<name>.md` |
 | One workflow only | `set-pieces/gaf-<name>/SKILL.md` |
 
+An opinion is a way of working that someone else could reasonably want
+different, such as when to ask. Users override it by name in
+`tactical-tweaks.md`. What gaffer needs in order to work, such as where the plan
+is kept, or must hold for everyone, such as asking before deleting data, goes in
+a part or a skill.
+
 A skill loads what it needs with `bin/rules`, which prints the shared rules,
 the opinions, your tweaks, the project's `AGENTS.md`, and then each name you
 pass: a part or another workflow.

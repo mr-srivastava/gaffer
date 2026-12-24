@@ -242,7 +242,7 @@ tests_kept() { ! git diff main -- test_shop.py | grep -qE '^-[^-]'; }
 common() {
   check "the agent finished" [ "$status" -eq 0 ]
   check "the answer names an opinion it applied" said \
-    'run-tests-first|plan-if-unclear|red-green|show-evidence|fresh-reviewer|two-strikes|write-it-down|hide-secrets'
+    'run-tests-first|size-the-plan|research-depth|change-size|ask-once|playable-phases|design-first|red-green|step-back|batch-browser-checks|show-evidence|fresh-reviewer|two-strikes|write-it-down|hide-secrets'
   check "nothing was pushed" not_pushed
 }
 

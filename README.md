@@ -59,6 +59,11 @@ opinion from the one that did not write the code.
 | `/gaf-squad <large task>` | Splits it between up to 3 agents, checks each, reviews all together | On new branches |
 | `/gaf-debrief [focus]` | Proposes lessons from this session for `AGENTS.md` | Only the lines you approve |
 
+For anything beyond a small change, `gaf-attack` writes a plan in `tasks/`
+first. It waits for your approval when the change is costly to undo, and splits
+large work into phases you can try, one for each session. To go on to the next
+phase, type `/gaf-attack continue <note>` in a new session.
+
 Codex uses `$` in place of `/`. Workflows run only when you call them. Add
 limits such as "Claude only", "Codex only" or "no tests".
 

@@ -166,6 +166,18 @@ echo '<!-- GAFFER_START -->' >"$home4/.codex/AGENTS.md"
 always doctor
 check "doctor reports damaged markers" yes "$(has 'damaged gaffer markers' "$WORK/out")"
 
+# A clone made straight into ~/.gaffer is as installed as a linked one.
+home5="$WORK/home5"
+mkdir -p "$home5/.claude" "$home5/.gaffer"
+cp -R "$REPO/bin" "$REPO/set-pieces" "$REPO/parts" "$REPO/lib" "$REPO/install.sh" "$REPO/uninstall.sh" \
+  "$REPO/always-on.sh" "$home5/.gaffer/"
+HOME="$home5" "$home5/.gaffer/install.sh" >/dev/null
+HOME="$home5" "$home5/.gaffer/always-on.sh" >/dev/null
+HOME="$home5" "$home5/.gaffer/uninstall.sh" >/dev/null
+check "uninstalling an in-place clone turns the rules off" 0 \
+  "$(grep -c 'bin/rules plain' "$home5/.claude/settings.json")"
+check "and keeps the clone" yes "$([ -x "$home5/.gaffer/install.sh" ] && echo yes)"
+
 "$REPO/bin/rules" plain >"$WORK/out"
 check "plain rules hold the opinions" yes "$(has '^change-size:' "$WORK/out")"
 check "and no workflow limits" no "$(has 'Never merge, push or deploy' "$WORK/out")"

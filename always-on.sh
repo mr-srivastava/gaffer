@@ -10,7 +10,9 @@ REPO="$(cd "$(dirname "$0")" && pwd -P)"
   exit 2
 }
 command -v python3 >/dev/null || { echo "always-on: python3 is not installed" >&2; exit 1; }
-[ "$(cd "$HOME/.gaffer" 2>/dev/null && pwd -P)" = "$REPO" ] || {
+# shellcheck source=bin/links.sh
+. "$REPO/bin/links.sh"
+installed || {
   echo "always-on: run install.sh first" >&2
   exit 1
 }

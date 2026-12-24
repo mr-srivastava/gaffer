@@ -20,7 +20,7 @@ unlink_ours() {
 }
 
 # The hooks run through ~/.gaffer, so they must not outlive it.
-if ours "$HOME/.gaffer"; then
+if installed; then
   if command -v python3 >/dev/null && [ -f "$REPO/lib/always.py" ]; then
     # Removing the link now would leave hooks that fail in every session.
     python3 -I "$REPO/lib/always.py" off || {

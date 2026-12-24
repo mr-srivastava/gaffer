@@ -16,6 +16,9 @@ wanted() {
   done
 }
 
+# installed: does ~/.gaffer lead to this repo, as a link or as the clone itself?
+installed() { [ "$(cd "$HOME/.gaffer" 2>/dev/null && pwd -P)" = "$REPO" ]; }
+
 # ours PATH: is it a link that points into this repo?
 ours() {
   [ -L "$1" ] || return 1

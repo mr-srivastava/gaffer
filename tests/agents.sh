@@ -93,7 +93,9 @@ if [ -n "${TEST_LIST:-}" ]; then
   exit 0
 fi
 
-[ "$(cd "$HOME/.gaffer" 2>/dev/null && pwd -P)" = "$REPO" ] || {
+# shellcheck source=bin/links.sh
+. "$REPO/bin/links.sh"
+installed || {
   echo "$HOME/.gaffer does not point to this repo. Run install.sh first." >&2
   exit 2
 }

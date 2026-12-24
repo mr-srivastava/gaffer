@@ -76,6 +76,22 @@ HOME="$home3" "$WORK/user/install.sh" >/dev/null
 HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
 check "update pulls and relinks" yes "$([ -d "$home3/.claude/skills/gaf-talk" ] && echo yes)"
 check "and drops the renamed link" no "$([ -L "$home3/.claude/skills/gaf-chat" ] && echo yes || echo no)"
+# Two fetches at once can leave Git seeing two branches to merge, which a pull
+# refuses. Two merge settings bring about the same, with a real Git.
+(cd "$WORK/seed" && git push -q "$WORK/origin.git" main:second &&
+  git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m three &&
+  git push -q "$WORK/origin.git" main)
+git -C "$WORK/user" config --add branch.main.merge refs/heads/second
+HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
+check "update gets there when a pull would see two branches" \
+  "$(git -C "$WORK/seed" rev-parse HEAD)" "$(git -C "$WORK/user" rev-parse HEAD)"
+git -C "$WORK/user" config --replace-all branch.main.merge refs/heads/main
+git -C "$WORK/user" fetch -q
+git -C "$WORK/user" checkout -q -b gone --track origin/second
+git -C "$WORK/seed" push -q "$WORK/origin.git" :second
+HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
+check "update stops when the branch was deleted upstream" 1 $?
+git -C "$WORK/user" checkout -q main
 git -C "$WORK/user" checkout -q -b local-only
 HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
 check "update stops on a branch with no upstream" 1 $?

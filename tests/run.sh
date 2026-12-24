@@ -178,6 +178,42 @@ check "uninstalling an in-place clone turns the rules off" 0 \
   "$(grep -c 'bin/rules plain' "$home5/.claude/settings.json")"
 check "and keeps the clone" yes "$([ -x "$home5/.gaffer/install.sh" ] && echo yes)"
 
+# The shell and Python say the same about where the tools keep their files.
+folders() {
+  (
+    . "$REPO/bin/folders.sh"
+    claude_folder
+    codex_folder
+  )
+}
+python_folders() {
+  python3 -I -c 'import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])
+from folders import claude_folder, codex_folder
+print(claude_folder()); print(codex_folder())' "$REPO/lib"
+}
+check "shell and Python agree on the folders" "$(folders)" "$(python_folders)"
+check "also when they are moved" "$(CLAUDE_CONFIG_DIR=/a CODEX_HOME=/b folders)" \
+  "$(CLAUDE_CONFIG_DIR=/a CODEX_HOME=/b python_folders)"
+
+# A moved Claude Code folder is followed by everything that uses it.
+home6="$WORK/home6"
+moved="$WORK/moved"
+mkdir -p "$home6/.claude/skills" "$moved/projects/-work-shop"
+moved_run() { HOME="$home6" CLAUDE_CONFIG_DIR="$moved" XDG_CACHE_HOME="$WORK/cache" "$REPO/$1" "${@:2}" >"$WORK/out" 2>&1; }
+# A link left from before the folder was moved.
+ln -s "$REPO/set-pieces/gaf-talk" "$home6/.claude/skills/gaf-talk"
+moved_run install.sh
+check "workflows are linked into the moved folder" yes "$([ -L "$moved/skills/gaf-attack" ] && echo yes)"
+moved_run doctor.sh
+check "doctor looks there too" yes "$(has "^ok    $moved/skills/gaf-attack" "$WORK/out")"
+printf '{"type":"user","timestamp":"2026-01-02T10:00:00Z","cwd":"/work/shop","message":{"content":"hello"}}\n' \
+  >"$moved/projects/-work-shop/one.jsonl"
+moved_run bin/history stats
+check "history reads it" yes "$(has '^shop: sessions 1' "$WORK/out")"
+moved_run uninstall.sh
+check "uninstall removes the links there" 0 "$(count_links "$moved")"
+check "and the ones left in ~/.claude" 0 "$(count_links "$home6/.claude")"
+
 "$REPO/bin/rules" plain >"$WORK/out"
 check "plain rules hold the opinions" yes "$(has '^change-size:' "$WORK/out")"
 check "and no workflow limits" no "$(has 'Never merge, push or deploy' "$WORK/out")"

@@ -15,6 +15,11 @@ import shutil
 import subprocess
 import sys
 
+# -I leaves the script's own folder off the path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+from folders import claude_folder
+
 MESSAGE_LIMIT = 500  # characters kept of one message
 PART_LIMIT = 24000  # characters in one part, small enough to print whole
 REFUSED = "The user doesn't want to proceed with this tool use"
@@ -28,16 +33,13 @@ EXTENSIONS = {
 }
 
 
-def home_folder(variable, fallback):
-    return os.environ.get(variable) or os.path.expanduser(fallback)
-
-
 def claude_projects():
-    return os.path.join(home_folder("GAFFER_CLAUDE_DIR", "~/.claude"), "projects")
+    return os.path.join(os.environ.get("GAFFER_CLAUDE_DIR") or claude_folder(), "projects")
 
 
 def extract_folder():
-    return os.path.join(home_folder("XDG_CACHE_HOME", "~/.cache"), "gaffer", "history")
+    cache = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
+    return os.path.join(cache, "gaffer", "history")
 
 
 # --- removing secrets

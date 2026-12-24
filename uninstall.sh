@@ -28,14 +28,15 @@ if installed; then
       exit 1
     }
   elif grep -qs -e 'bin/rules plain' -e 'GAFFER_START' \
-    "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" "${CODEX_HOME:-$HOME/.codex}/AGENTS.md"; then
+    "$(claude_folder)/settings.json" "$(codex_folder)/AGENTS.md"; then
     echo "uninstall: python3 is needed to turn off the rules that always-on added," >&2
     echo "uninstall: or remove the hooks and the gaffer section by hand, then run it again" >&2
     exit 1
   fi
 fi
 unlink_ours "$HOME/.gaffer"
-for dir in "${SKILL_DIRS[@]}"; do
+# Links may be left in ~/.claude from before CLAUDE_CONFIG_DIR was set.
+for dir in "${SKILL_DIRS[@]}" "$HOME/.claude/skills"; do
   for entry in "$dir"/*; do
     unlink_ours "$entry"
   done

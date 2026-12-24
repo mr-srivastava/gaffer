@@ -1,7 +1,9 @@
 # shellcheck shell=bash
 # The links gaffer makes in your home folder, shared by install.sh,
 # uninstall.sh and doctor.sh. Source it after setting REPO. Works with bash 3.2.
-SKILL_DIRS=("$HOME/.claude/skills" "$HOME/.agents/skills")
+# shellcheck source=bin/folders.sh
+. "$REPO/bin/folders.sh"
+SKILL_DIRS=("$(claude_folder)/skills" "$HOME/.agents/skills")
 
 # wanted: one "destination<tab>source" line for each link there should be
 wanted() {

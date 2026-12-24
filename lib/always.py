@@ -11,9 +11,13 @@ import shutil
 import sys
 import tempfile
 
-HOME = os.path.expanduser("~")
-CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
-CODEX = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
+# -I leaves the script's own folder off the path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+from folders import claude_folder, codex_folder
+
+CLAUDE = claude_folder()
+CODEX = codex_folder()
 SETTINGS = os.path.join(CLAUDE, "settings.json")
 AGENTS = os.path.join(CODEX, "AGENTS.md")
 

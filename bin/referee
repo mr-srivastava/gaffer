@@ -10,6 +10,8 @@ die() { echo "referee error: $*" >&2; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd -P)"
 # shellcheck source=bin/codex-profile
 . "$here/codex-profile"
+# shellcheck source=bin/agent.sh
+. "$here/agent.sh"
 
 [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: referee <claude|codex> [base-branch]"
 reviewer="$1"
@@ -20,13 +22,7 @@ case "$reviewer" in
 esac
 seconds="${REFEREE_TIMEOUT:-600}"
 case "$seconds" in '' | *[!0-9]*) die "REFEREE_TIMEOUT must be a number of seconds" ;; esac
-limit=()
-for tool in timeout gtimeout; do
-  if command -v "$tool" >/dev/null; then
-    limit=("$tool" -k 10 "$seconds")
-    break
-  fi
-done
+time_limit "$seconds"
 [ ${#limit[@]} -gt 0 ] || echo "referee: no timeout command found, running without a time limit" >&2
 
 command -v "$reviewer" >/dev/null || die "$reviewer is not installed"
@@ -77,13 +73,19 @@ secret_name() {
 }
 SECRETS='-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}'
 has_secret() { LC_ALL=C grep -aqE -e "$SECRETS" "$1"; }
+# held_back PATH: must this project file stay out of what the reviewer gets?
+# A file whose size cannot be read is held back.
+held_back() {
+  if secret_name "$1" || [ -L "$1" ]; then return 0; fi
+  [ -f "$1" ] || return 1
+  has_secret "$1" || ! [ "$(wc -c <"$1")" -le 500000 ]
+}
 
 # Give the reviewer a filtered copy of the project, never the real folder.
 git ls-files -z -co --exclude-standard >"$work/all"
 while IFS= read -r -d '' path; do
-  [ -f "$path" ] && [ ! -L "$path" ] || continue
-  if secret_name "$path" || has_secret "$path"; then continue; fi
-  [ "$(wc -c <"$path")" -le 500000 ] || continue
+  [ -f "$path" ] || continue
+  ! held_back "$path" || continue
   mkdir -p "$work/snapshot/$(dirname "$path")"
   cp "$path" "$work/snapshot/$path"
 done <"$work/all"
@@ -109,9 +111,7 @@ while IFS= read -r -d '' path; do
   number=$((number + 1))
   one="$work/diffs/$number.diff"
   skip=""
-  if secret_name "$path" || [ -L "$path" ]; then
-    skip=1
-  elif [ -f "$path" ] && { has_secret "$path" || [ "$(wc -c <"$path")" -gt 500000 ]; }; then
+  if held_back "$path"; then
     skip=1
   elif [ -n "$(git ls-files -- ":(literal)$path")" ] ||
     git cat-file -e "$start:$path" 2>/dev/null; then
@@ -233,9 +233,7 @@ case "$reviewer" in
   claude)
     # Read tools only, confined to the copy. No settings, hooks, skills or MCP.
     (cd "$work/snapshot" &&
-      ${limit[@]+"${limit[@]}"} env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE -u CLAUDE_CODE_ENTRYPOINT \
-        -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_CHILD_SESSION \
-        -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN \
+      ${limit[@]+"${limit[@]}"} "${outside_session[@]}" \
         claude -p --safe-mode --restricted --strict-mcp-config \
         --tools "Read,Grep,Glob" --permission-mode dontAsk \
         --no-session-persistence <"$work/prompt" >"$work/reply" 2>"$work/log") || {

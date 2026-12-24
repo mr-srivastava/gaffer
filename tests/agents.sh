@@ -39,6 +39,7 @@ affected() {
         names="$names${name%.md} "
         ;;
       bin/referee | bin/codex-profile) names="${names}gaf-referee " ;;
+      bin/agent.sh) names="${names}gaf-referee gaf-squad " ;;
       bin/team*) names="${names}gaf-squad " ;;
     esac
   done < <(git -C "$REPO" diff --name-only "$base" && git -C "$REPO" ls-files -o --exclude-standard)
@@ -74,8 +75,8 @@ case "${*:-}" in
   *) workflows="$*" ;;
 esac
 for name in $workflows; do
-  case "$name" in
-    gaf-talk | gaf-scout | gaf-attack | gaf-reshape | gaf-referee | gaf-debrief | gaf-squad) ;;
+  case " $every gaf-squad " in
+    *" $name "*) ;;
     *) usage ;;
   esac
 done
@@ -97,14 +98,10 @@ for agent in $agents; do
   command -v "$agent" >/dev/null || { echo "$agent is not installed" >&2; exit 2; }
 done
 
+# shellcheck source=bin/agent.sh
+. "$REPO/bin/agent.sh"
 WORK="$(mktemp -d)"
-limit=()
-for tool in timeout gtimeout; do
-  if command -v "$tool" >/dev/null; then
-    limit=("$tool" -k 10 900)
-    break
-  fi
-done
+time_limit 900
 failed=0
 
 check() { # NAME COMMAND...
@@ -178,21 +175,13 @@ ask() {
       gaf-referee) allow=("Bash(git:*)" "Bash(~/.gaffer/bin/referee:*)") ;;
       gaf-squad) allow=("Bash(git:*)" "Bash(python3:*)" "Bash(~/.gaffer/bin/team:*)") ;;
     esac
-    ${limit[@]+"${limit[@]}"} env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE \
-      -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID \
-      -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_MESSAGING_SOCKET \
-      -u CLAUDE_CODE_MESSAGING_TOKEN \
+    ${limit[@]+"${limit[@]}"} "${outside_session[@]}" \
       claude -p "/$2 $3" --output-format stream-json --verbose \
       --no-session-persistence --permission-mode default --strict-mcp-config \
       ${TEST_CLAUDE_MODEL:+--model "$TEST_CLAUDE_MODEL"} \
       --allowedTools "${allow[@]}" </dev/null >"$log" 2>&1
     status=$?
-    python3 -c 'import json, sys
-for line in open(sys.argv[1]):
-    if line.startswith("{"):
-        event = json.loads(line)
-        if event.get("type") == "result":
-            print(event.get("result", ""))' "$log" >"$out"
+    claude_result "$log" >"$out"
   else
     # gaf-attack, gaf-reshape and gaf-referee need to commit or to run the reviewer.
     # Codex asks before it sends code to Claude. These projects are throwaway.

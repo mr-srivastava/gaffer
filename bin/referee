@@ -12,6 +12,8 @@ here="$(cd "$(dirname "$0")" && pwd -P)"
 . "$here/codex-profile"
 # shellcheck source=bin/agent.sh
 . "$here/agent.sh"
+# shellcheck source=bin/review-record.sh
+. "$here/review-record.sh"
 
 [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: referee <claude|codex> [base-branch]"
 reviewer="$1"
@@ -239,6 +241,8 @@ EOF
 
 echo "Reviewer: $reviewer, base: $base, secret scan: ${scanner:-built-in checks only}"
 
+record_review "$reviewer" none
+
 fail() {
   [ "$1" -ne 124 ] && [ "$1" -ne 137 ] ||
     die "$reviewer did not finish within $seconds seconds, nothing was reviewed"
@@ -292,8 +296,20 @@ tagged="$(count '\[(RED|YELLOW)\]')"
 [ "$(count '^RESULT:')" -eq 1 ] || die "no clear result"
 [ "$tagged" -eq $((red + yellow)) ] || die "a problem has no file and line, result unclear"
 case "$verdict" in
-  "RESULT: PLAY ON") [ "$tagged" -eq 0 ] || die "PLAY ON but problems listed"; exit 0 ;;
-  "RESULT: YELLOW") [ "$red" -eq 0 ] && [ "$yellow" -gt 0 ] || die "result does not match problems"; exit 10 ;;
-  "RESULT: RED") [ "$red" -gt 0 ] || die "RED but no problem listed"; exit 20 ;;
+  "RESULT: PLAY ON")
+    [ "$tagged" -eq 0 ] || die "PLAY ON but problems listed"
+    record_review "$reviewer" play-on
+    exit 0
+    ;;
+  "RESULT: YELLOW")
+    [ "$red" -eq 0 ] && [ "$yellow" -gt 0 ] || die "result does not match problems"
+    record_review "$reviewer" yellow
+    exit 10
+    ;;
+  "RESULT: RED")
+    [ "$red" -gt 0 ] || die "RED but no problem listed"
+    record_review "$reviewer" red
+    exit 20
+    ;;
   *) die "no clear result" ;;
 esac

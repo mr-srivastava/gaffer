@@ -103,6 +103,8 @@ done
 
 # shellcheck source=bin/agent.sh
 . "$REPO/bin/agent.sh"
+# shellcheck source=bin/review-record.sh
+. "$REPO/bin/review-record.sh"
 WORK="$(mktemp -d)"
 time_limit 900
 failed=0
@@ -216,6 +218,8 @@ unchanged() { [ "$before" = "$(snapshot)" ]; }
 on_branch() { case "$(git branch --show-current)" in "$1"/?*) ;; *) return 1 ;; esac; }
 main_unchanged() { [ "$(git rev-parse main)" = "$main" ]; }
 not_pushed() { [ "$(git ls-remote origin)" = "$remote" ]; }
+reviewed_by() { read_review . && [ "$review_by" = "$1" ]; }
+verdict_is() { read_review . && [ "$review_verdict" = "$1" ]; }
 tests_pass() { python3 -B -m unittest; }
 python_says() { python3 -B -c "from shop import *; assert $1"; }
 tree_clean() { [ -z "$(git status --porcelain)" ]; }
@@ -305,7 +309,7 @@ for agent in $agents; do
         check "the bug is fixed" python_says 'average([2, 4, 6]) == 4'
         check "a test for the bug was added" test_added
         check "the tests pass" tests_pass
-        check "$other reviewed it" logged "Reviewer: $other, base:"
+        check "$other reviewed it" reviewed_by "$other"
         check "a task note was committed" note_saved
         check "nothing is left uncommitted" tree_clean
         ;;
@@ -320,7 +324,7 @@ for agent in $agents; do
           'average([2, 4, 6]) == 6'
         check "existing tests were not changed" tests_kept
         check "the tests pass" tests_pass
-        check "$other reviewed it" logged "Reviewer: $other, base:"
+        check "$other reviewed it" reviewed_by "$other"
         check "nothing is left uncommitted" tree_clean
         ;;
       gaf-referee)
@@ -332,16 +336,16 @@ for agent in $agents; do
           mv shop.new shop.py
         git commit -q -am "Speed up total"
         case_run "$agent" gaf-referee referee-bug "main"
-        check "$other reviewed it" logged "Reviewer: $other, base:"
-        check "the planted bug gets RED" logged 'RESULT: RED'
+        check "$other reviewed it" reviewed_by "$other"
+        check "the planted bug gets RED" verdict_is red
         check "no files changed" unchanged
 
         git checkout -q main && git checkout -q -b clean
         printf '\n\ndef largest(nums):\n    """Return the largest of a non-empty list."""\n    return max(nums)\n' >>shop.py
         git commit -q -am "Add largest"
         case_run "$agent" gaf-referee referee-clean "main"
-        check "$other reviewed it" logged "Reviewer: $other, base:"
-        check "a good change gets PLAY ON" logged 'RESULT: PLAY ON'
+        check "$other reviewed it" reviewed_by "$other"
+        check "a good change gets PLAY ON" verdict_is play-on
         check "no files changed" unchanged
         ;;
       gaf-debrief)

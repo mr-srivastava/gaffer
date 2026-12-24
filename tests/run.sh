@@ -279,7 +279,7 @@ mkdir .serena && printf 'MARK-SERENA\n' >.serena/project.yml
 
 SEEN="$WORK/seen"
 mkdir "$SEEN"
-export SEEN
+export SEEN GAFFER_REPO="$REPO"
 # ref REVIEWER REPLY: prints the exit code. Scanners are not on this PATH.
 ref() {
   PATH="$bin:/usr/bin:/bin" XDG_CACHE_HOME="$WORK/cache" FAKE_REPLY="$2" "$REPO/bin/referee" "$1" main >"$WORK/out" 2>&1
@@ -450,7 +450,9 @@ bash "$SEEN/do-${PWD##*/}" >/dev/null || code=$?
 # As if the time limit struck while a line was being written.
 [ "$code" != 124 ] || { printf '{"type":"res'; exit 124; }
 [ "$code" = 0 ] || exit 1
-echo '{"type":"tool","text":"Reviewer: codex, base: x\nRESULT: PLAY ON"}'
+# The real referee, with the fake codex above as the reviewer.
+FAKE_REPLY="${REVIEW_REPLY-RESULT: PLAY ON\n}" "$GAFFER_REPO/bin/referee" codex main >/dev/null 2>&1
+[ ! -f "$SEEN/after-${PWD##*/}" ] || bash "$SEEN/after-${PWD##*/}" >/dev/null
 echo '{"type":"result","result":"Done: it\nNot done: -\nQuestions: -"}'
 FAKE
 chmod +x "$team/claude"
@@ -561,6 +563,33 @@ tm start late claude >/dev/null
 tm status late >/dev/null
 check "a timed out agent keeps its exit code" yes \
   "$(has 'second: failed with exit code 124' "$WORK/out")"
+# What the review said comes from the referee's record, not from the log.
+new_app "$WORK/app6"
+plan seen 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+REVIEW_REPLY='Looks good.\n' tm start seen claude >/dev/null
+check "a review with no result fails the check" 1 "$(tm check seen)"
+check "and counts as not run" yes "$(has 'FAIL first: a review ran' "$WORK/out")"
+new_app "$WORK/app7"
+plan moved 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+echo "echo more >>a.txt && git commit -qam late" >"$SEEN/after-first"
+echo "echo more >>tasks/second.md && git commit -qam note" >"$SEEN/after-second"
+tm start moved claude >/dev/null
+tm check moved >/dev/null
+check "code changed after PLAY ON is caught" yes "$(has 'FAIL first: no code changed after' "$WORK/out")"
+check "a task note after it is fine" yes "$(has 'ok   second: no code changed after' "$WORK/out")"
+rm "$SEEN/after-first" "$SEEN/after-second"
+new_app "$WORK/app8"
+plan fixed 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+echo "echo '# more' >>tests/a.sh && git commit -qam small" >"$SEEN/after-first"
+REVIEW_REPLY='- [YELLOW] a.txt:1 - x\nRESULT: YELLOW\n' tm start fixed claude >/dev/null
+check "a small fix after YELLOW still passes" 0 "$(tm check fixed)"
+rm "$SEEN/after-first"
 cd "$project" || exit 1
 
 # --- which agent tests a change asks for

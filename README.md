@@ -173,7 +173,8 @@ To check that the agents follow the workflows, run them for real in throwaway
 projects. This uses your Claude and Codex plans.
 
 ```bash
-./tests/agents.sh                  # both tools, every workflow
+./tests/agents.sh                  # Claude, what your changes affect
+./tests/agents.sh both all         # both tools, every workflow but squad
 ./tests/agents.sh claude gaf-attack  # one tool, one workflow
 ```
 

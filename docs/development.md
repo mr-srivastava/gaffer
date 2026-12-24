@@ -44,4 +44,6 @@ pass: a part or another workflow.
 
 `tests/run.sh` checks the scripts and that the skills agree with each other. It
 costs nothing, and runs `shellcheck` on every script if it is installed.
-`tests/agents.sh` runs real agents and uses your plans.
+`tests/agents.sh` runs real agents and uses your plans. By default it runs
+only what your changes since `main` affect, on Claude. Before a release, run
+`tests/agents.sh both all` and `tests/agents.sh both gaf-squad`.

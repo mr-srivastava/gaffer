@@ -41,7 +41,8 @@ pass: a part or another workflow.
 | `install.sh` | Links gaffer and its workflows, drops links to old ones |
 | `update.sh` | Pulls the current branch, then installs |
 | `doctor.sh` | Reports broken links and missing tools, changes nothing |
-| `uninstall.sh` | Removes gaffer's links |
+| `uninstall.sh` | Removes gaffer's links, and turns off `always-on` |
+| `always-on.sh`, `always-off.sh` | Load rules in plain sessions or stop, with `lib/always.py` |
 | `bin/links.sh` | The list of links, shared by the scripts above |
 | `bin/history` | Reads Claude Code history, with `lib/history.py` |
 | `lib/secrets.regex` | Key formats, shared by the referee and history |

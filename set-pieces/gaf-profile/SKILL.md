@@ -40,6 +40,12 @@ should not have to change how they think.
    - About one project: a suggested line for its `AGENTS.md`.
    Leave out what you saw in fewer than three sessions, unless the user said it
    was how they always want it.
+   A tool or library preference applies to new setup only, and says not to
+   migrate an existing one unasked. Leave out a rule too vague to change what
+   an agent does.
+   Before you propose a rule, check it against the workflow steps in
+   `~/.gaffer/set-pieces`, such as running checks first, making a branch and
+   fixing review findings. Reword it where they would clash.
 
 ## Propose
 
@@ -62,5 +68,11 @@ should not have to change how they think.
    Seen: 5 sessions, last 2026-01-31.
    ```
 
+   A rule with an opinion's name replaces the whole opinion, so keep every part
+   of it that the user did not change. Say that "Seen" counts are estimates.
+
    If a file exists, show what you would change before changing it.
 10. Run `~/.gaffer/bin/history clean`.
+11. These rules load in `gaf-` workflows. Tell the user that
+    `~/.gaffer/always-on.sh` also loads them, and the default opinions, in every
+    session. Do not run it for them.

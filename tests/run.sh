@@ -9,6 +9,8 @@ trap 'rm -rf "$WORK"' EXIT
 failed=0
 # Never read the real profile of whoever runs the tests.
 export GAFFER_PROFILE="$WORK/profile"
+# Nor change their Claude Code or Codex setup.
+unset CLAUDE_CONFIG_DIR CODEX_HOME
 
 # check NAME EXPECTED ACTUAL
 check() {
@@ -78,6 +80,85 @@ git -C "$WORK/user" checkout -q -b local-only
 HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
 check "update stops on a branch with no upstream" 1 $?
 check "and says why" yes "$(has 'local-only has nothing to pull from' "$WORK/out")"
+
+# --- rules in plain sessions
+home4="$WORK/home4"
+mkdir -p "$home4/.claude" "$home4/.codex"
+echo '{"model":"x","hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"mine"}]}]}}' \
+  >"$home4/.claude/settings.json"
+printf 'my notes\n' >"$home4/.codex/AGENTS.md"
+always() { HOME="$home4" "$REPO/$1.sh" >"$WORK/out" 2>&1; }
+hooks() { grep -c 'bin/rules plain' "$home4/.claude/settings.json"; }
+always always-on
+check "always-on needs gaffer installed" 1 $?
+HOME="$home4" "$REPO/install.sh" >/dev/null
+always always-on
+always always-on
+check "always-on adds each hook once" 3 "$(hooks)"
+check "and keeps the other hooks" yes "$(has '"mine"' "$home4/.claude/settings.json")"
+check "and adds one Codex section" 1 "$(grep -c GAFFER_START "$home4/.codex/AGENTS.md")"
+always always-off
+check "always-off removes the hooks" 0 "$(hooks)"
+check "and keeps the other hooks" yes "$(has '"mine"' "$home4/.claude/settings.json")"
+check "and leaves AGENTS.md as it was" "my notes" "$(cat "$home4/.codex/AGENTS.md")"
+always always-on
+always uninstall
+check "uninstall turns it off" 0 "$(hooks)"
+HOME="$home4" "$REPO/install.sh" >/dev/null
+echo 'keep' >"$home4/victim"
+ln -sf "$home4/victim" "$home4/.claude/settings.json.gaffer-tmp"
+echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"~/.gaffer/bin/rules plain && mine"}]}]}}' \
+  >"$home4/.claude/settings.json"
+always always-on
+always always-off
+check "a planted temporary link is not written through" keep "$(cat "$home4/victim")"
+check "a hook of your own that looks alike survives" yes "$(has '&& mine' "$home4/.claude/settings.json")"
+printf '<!-- GAFFER_END -->\nabove\n<!-- GAFFER_START -->\nbelow\n' >"$home4/.codex/AGENTS.md"
+cp "$home4/.codex/AGENTS.md" "$WORK/agents.before"
+always always-off
+check "markers out of order stop always-off" 1 $?
+check "and the Codex file is left alone" "" "$(diff "$WORK/agents.before" "$home4/.codex/AGENTS.md")"
+printf 'my notes\n' >"$home4/.codex/AGENTS.md"
+always always-on
+mkdir "$WORK/other"
+cp -R "$REPO/bin" "$REPO/set-pieces" "$REPO/lib" "$REPO/uninstall.sh" "$WORK/other/"
+HOME="$home4" "$WORK/other/uninstall.sh" >/dev/null
+check "uninstalling another copy leaves it on" 3 "$(grep -o 'bin/rules plain [a-z]' "$home4/.claude/settings.json" | wc -l | tr -d ' ')"
+echo 'not json' >"$home4/.claude/settings.json"
+always always-off
+check "broken settings still let Codex turn off" "my notes" "$(cat "$home4/.codex/AGENTS.md")"
+always always-on
+check "broken settings stop always-on" 1 $?
+check "and are left alone" "not json" "$(cat "$home4/.claude/settings.json")"
+echo '{"hooks":{"SessionStart":[null]}}' >"$home4/.claude/settings.json"
+printf '\n\nspaced notes\n\n\n' >"$home4/.codex/AGENTS.md"
+cp "$home4/.codex/AGENTS.md" "$WORK/agents.before"
+printf '{}' >"$WORK/empty"
+cp "$home4/.claude/settings.json" "$WORK/settings.null"
+cp "$WORK/empty" "$home4/.claude/settings.json"
+always always-on
+cp "$WORK/settings.null" "$home4/.claude/settings.json"
+always always-off
+check "a malformed hook is reported, not a crash" no "$(has Traceback "$WORK/out")"
+check "and Codex still turns off, leaving your lines as they were" "" \
+  "$(diff "$WORK/agents.before" "$home4/.codex/AGENTS.md")"
+always uninstall
+check "uninstall stops when it cannot turn the rules off" 1 $?
+check "and keeps gaffer linked" yes "$([ -L "$home4/.gaffer" ] && echo yes)"
+echo '{}' >"$home4/.claude/settings.json"
+echo '<!-- GAFFER_START -->' >"$home4/.codex/AGENTS.md"
+always doctor
+check "doctor reports damaged markers" yes "$(has 'damaged gaffer markers' "$WORK/out")"
+
+"$REPO/bin/rules" plain >"$WORK/out"
+check "plain rules hold the opinions" yes "$(has '^change-size:' "$WORK/out")"
+check "and no workflow limits" no "$(has 'Never merge, push or deploy' "$WORK/out")"
+check "gaffer's own agents get nothing" "" "$(GAFFER_NO_PLAIN=1 "$REPO/bin/rules" plain)"
+mkdir -p "$GAFFER_PROFILE"
+head -c 12000 /dev/zero | tr '\0' a >"$GAFFER_PROFILE/general.md"
+"$REPO/bin/rules" plain habits >"$WORK/out"
+check "rules too long for a hook say where to look" yes "$(has 'bin/rules plain' "$WORK/out")"
+rm "$GAFFER_PROFILE/general.md"
 
 # --- the skills agree with each other
 # The patterns below match text in the skills, so nothing should expand.

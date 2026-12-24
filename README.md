@@ -108,6 +108,17 @@ For a task that splits into separate parts, use [`gaf-squad`](docs/team.md):
   `~/.claude/skills` and `~/.agents/skills`. It skips any name already taken,
   and removes its own links to workflows that no longer exist.
 
+The rules apply inside the workflows. To load them in every session, run:
+
+```bash
+./gaffer/always-on.sh
+```
+
+It adds `SessionStart` hooks to `~/.claude/settings.json` and a section to
+`~/.codex/AGENTS.md`. New sessions then get your habits and gaffer's default
+opinions, including a failing test before a bug fix and a second-agent review of
+larger changes. `./gaffer/always-off.sh` undoes it.
+
 To get the newest version, check your setup, or remove the links:
 
 ```bash

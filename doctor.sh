@@ -34,6 +34,10 @@ while IFS= read -r entry; do
   [ -z "$entry" ] || problem "$entry is an old link, run install.sh"
 done < <(stale)
 
+if command -v python3 >/dev/null && [ -f "$REPO/lib/always.py" ]; then
+  python3 -I "$REPO/lib/always.py" status || failed=1
+fi
+
 command -v git >/dev/null || problem "git is not installed"
 if ! command -v claude >/dev/null && ! command -v codex >/dev/null; then
   problem "neither claude nor codex is installed"

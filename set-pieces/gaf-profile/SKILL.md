@@ -13,8 +13,9 @@ should not have to change how they think.
 
 ## Read
 
-1. Run `~/.gaffer/bin/rules history` as a command on its own, and follow what
-   it prints. Do not read those files yourself.
+1. Run `~/.gaffer/bin/rules history gaf-attack gaf-reshape` as a command on
+   its own, and follow what it prints. Do not read those files yourself. The
+   two workflows are there to compare your rules with: do not carry them out.
 2. Run `~/.gaffer/bin/history stats`. Unless the request already says what to
    read, show the projects and ask once which to leave out, such as work code,
    and how far back to go. Recommend everything.
@@ -43,9 +44,9 @@ should not have to change how they think.
    A tool or library preference applies to new setup only, and says not to
    migrate an existing one unasked. Leave out a rule too vague to change what
    an agent does.
-   Before you propose a rule, check it against the workflow steps in
-   `~/.gaffer/set-pieces`, such as running checks first, making a branch and
-   fixing review findings. Reword it where they would clash.
+   Before you propose a rule, check it against the steps of the workflows
+   printed in step 1, such as running checks first, making a branch and fixing
+   review findings. Reword it where they would clash.
 
 ## Propose
 

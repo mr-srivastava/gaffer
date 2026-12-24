@@ -324,6 +324,9 @@ done
 loads() { names "$REPO/set-pieces/$1/SKILL.md" | tr ' ' '\n'; }
 check "reshape loads everything attack needs" "" \
   "$(comm -23 <(loads gaf-attack | sort) <(loads gaf-reshape | sort))"
+# It cannot read gaffer's files from another project, so they have to be printed.
+check "profile loads the steps it checks habits against" "gaf-attack gaf-reshape" \
+  "$(loads gaf-profile | grep '^gaf-' | xargs)"
 # A rule written in two places will drift. Keep it in parts/ or shared-rules.md.
 check "no rule is copied between skills" "" "$(
   for file in "$REPO"/set-pieces/*/SKILL.md "$REPO"/parts/*.md; do

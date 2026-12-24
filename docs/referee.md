@@ -66,7 +66,7 @@ referee says so.
 
 ## Good to know
 
-- A review by the tool that wrote the code is not independent. The `/referee`
+- A review by the tool that wrote the code is not independent. The `/gaf-referee`
   workflow says so when that happens, including when it falls back because the
   other tool is missing.
 - In Codex, approve running it outside the sandbox. It needs network access.

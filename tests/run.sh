@@ -31,12 +31,86 @@ HOME="$home" "$REPO/install.sh" >/dev/null
 check "install twice changes nothing" "$links" "$(count_links "$home")"
 HOME="$home" "$REPO/uninstall.sh" >/dev/null
 check "uninstall removes the links" 0 "$(count_links "$home")"
-mkdir -p "$home/.claude/skills/build"
+mkdir -p "$home/.claude/skills/gaf-attack"
 ln -s /nonexistent "$home/.gaffer"
 HOME="$home" "$REPO/install.sh" >/dev/null 2>&1
 HOME="$home" "$REPO/uninstall.sh" >/dev/null
-check "a taken folder survives" yes "$([ -d "$home/.claude/skills/build" ] && echo yes)"
+check "a taken folder survives" yes "$([ -d "$home/.claude/skills/gaf-attack" ] && echo yes)"
 check "a taken link survives" /nonexistent "$(readlink "$home/.gaffer")"
+
+# A workflow that was renamed or removed leaves no link behind.
+copy="$WORK/copy"
+home2="$WORK/home2"
+mkdir "$home2"
+mkdir "$copy"
+cp -R "$REPO/bin" "$REPO/set-pieces" "$REPO/parts" "$REPO/install.sh" "$REPO/uninstall.sh" \
+  "$REPO/update.sh" "$REPO/doctor.sh" "$copy/"
+copy="$(cd "$copy" && pwd -P)"
+HOME="$home2" "$copy/install.sh" >/dev/null
+mv "$copy/set-pieces/gaf-talk" "$copy/set-pieces/gaf-chat"
+HOME="$home2" "$copy/doctor.sh" >"$WORK/out" 2>&1
+check "doctor fails on an old link" yes "$(has 'gaf-talk is an old link' "$WORK/out")"
+HOME="$home2" "$copy/install.sh" >/dev/null
+check "install removes old links" no "$([ -L "$home2/.claude/skills/gaf-talk" ] && echo yes || echo no)"
+check "and adds the new one" yes "$([ -L "$home2/.claude/skills/gaf-chat" ] && echo yes)"
+HOME="$home2" "$copy/doctor.sh" >"$WORK/out" 2>&1
+check "then doctor finds nothing to fix" no "$(has '^FIX.*link' "$WORK/out")"
+
+# update.sh, against a local remote
+git init -q --bare "$WORK/origin.git"
+git init -q -b main "$WORK/seed"
+cp -R "$copy/bin" "$copy/set-pieces" "$copy/install.sh" "$copy/update.sh" "$WORK/seed/"
+(cd "$WORK/seed" && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -qm one &&
+  git push -q "$WORK/origin.git" main)
+git clone -q -b main "$WORK/origin.git" "$WORK/user"
+home3="$WORK/home3"
+mkdir "$home3"
+HOME="$home3" "$WORK/user/install.sh" >/dev/null
+(cd "$WORK/seed" && git mv set-pieces/gaf-chat set-pieces/gaf-talk &&
+  git -c user.name=t -c user.email=t@example.invalid commit -qm two &&
+  git push -q "$WORK/origin.git" main)
+HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
+check "update pulls and relinks" yes "$([ -d "$home3/.claude/skills/gaf-talk" ] && echo yes)"
+check "and drops the renamed link" no "$([ -L "$home3/.claude/skills/gaf-chat" ] && echo yes || echo no)"
+git -C "$WORK/user" checkout -q -b local-only
+HOME="$home3" "$WORK/user/update.sh" >"$WORK/out" 2>&1
+check "update stops on a branch with no upstream" 1 $?
+check "and says why" yes "$(has 'local-only has nothing to pull from' "$WORK/out")"
+
+# --- the skills agree with each other
+# The patterns below match text in the skills, so nothing should expand.
+# shellcheck disable=SC2016,SC2088
+{
+# The rules commands a skill runs, and what each one loads.
+commands() { grep -o '`~/\.gaffer/bin/rules[^`]*`' "$1"; }
+names() { commands "$1" | sed 's/^`[^ `]*//; s/`$//'; }
+for skill in "$REPO"/set-pieces/*/; do
+  skill="${skill%/}"
+  name="${skill##*/}"
+  file="$skill/SKILL.md"
+  check "$name: its name matches its folder" "name: $name" "$(grep '^name:' "$file")"
+  check "$name: Codex will not start it unasked" yes \
+    "$(has 'allow_implicit_invocation: false' "$skill/agents/openai.yaml")"
+  check "$name: it loads the shared rules" yes "$(has '~/.gaffer/bin/rules' "$file")"
+  # A command broken over two lines would otherwise be skipped without a word.
+  check "$name: every rules command can be read" \
+    "$(grep -v '^allowed-tools:' "$file" | grep -o '~/\.gaffer/bin/rules' | wc -l | tr -d ' ')" \
+    "$(commands "$file" | wc -l | tr -d ' ')"
+  # shellcheck disable=SC2046 # one argument for each name
+  "$REPO/bin/rules" $(names "$file") >/dev/null 2>&1
+  check "$name: everything it loads exists" 0 $?
+done
+loads() { names "$REPO/set-pieces/$1/SKILL.md" | tr ' ' '\n'; }
+check "reshape loads everything attack needs" "" \
+  "$(comm -23 <(loads gaf-attack | sort) <(loads gaf-reshape | sort))"
+# A rule written in two places will drift. Keep it in parts/ or shared-rules.md.
+check "no rule is copied between skills" "" "$(
+  for file in "$REPO"/set-pieces/*/SKILL.md "$REPO"/parts/*.md; do
+    awk 'length($0) > 60 && !/^description:/ && !/bin\/rules/' "$file" | sort -u
+  done | sort | uniq -d
+)"
+
+}
 
 # --- fake reviewers
 bin="$WORK/bin"
@@ -154,9 +228,10 @@ for tool in betterleaks gitleaks; do
 done
 
 # --- bin/rules
-"$REPO/bin/rules" build >"$WORK/out"
+"$REPO/bin/rules" gaf-attack >"$WORK/out"
 check "rules prints the opinions" yes "$(has 'show-evidence' "$WORK/out")"
-check "rules prints a workflow" yes "$(has '# Build' "$WORK/out")"
+check "rules prints a workflow" yes "$(has '# Attack' "$WORK/out")"
+check "rules refuses an unknown name" 2 "$("$REPO/bin/rules" nothing >/dev/null 2>&1; echo $?)"
 check "rules refuses a bad name" 2 "$("$REPO/bin/rules" ../x >/dev/null 2>&1; echo $?)"
 
 # --- bin/team, with fake agents that do what each task's script says
@@ -239,7 +314,56 @@ check "a test that proves nothing is caught" yes "$(has 'FAIL first: its tests f
 check "a file outside the task is caught" yes "$(has 'FAIL second: it changed only' "$WORK/out")"
 check "bad work is not combined" 1 "$(tm combine bad codex)"
 check "no combined branch is made" "" "$(git branch --list team/bad/combined)"
+new_app "$WORK/app4"
+plan stop 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo half >b.txt && sleep 20" >"$SEEN/do-second"
+PATH="$team:/usr/bin:/bin" XDG_CACHE_HOME="$WORK/cache" \
+  "$REPO/bin/team" start stop claude >"$WORK/background" 2>&1 &
+runner=$!
+for _ in $(seq 100); do
+  tm status stop >/dev/null
+  if [ "$(has 'first: finished' "$WORK/out")" = yes ] &&
+    [ "$(has 'uncommitted changes: yes' "$WORK/out")" = yes ]; then break; fi
+  sleep 0.2
+done
+check "status shows a running agent" yes "$(has 'second: running' "$WORK/out")"
+check "a running agent is not resumed" 1 "$(tm resume stop claude)"
+kill "$runner" && wait "$runner" 2>/dev/null
+tm status stop >/dev/null
+check "status shows an interrupted agent" yes "$(has 'second: interrupted' "$WORK/out")"
+rm "$SEEN/request-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+check "resume restarts it" 0 "$(tm resume stop claude)"
+check "and tells it to continue" yes "$(has 'earlier run of you' "$SEEN/request-second")"
+check "and leaves finished agents alone" no "$([ -f "$SEEN/request-first" ] && echo yes || echo no)"
+check "the resumed work passes" 0 "$(tm check stop)"
+check "nothing is left to resume" 1 "$(tm resume stop claude)"
 cd "$project" || exit 1
+
+# --- which agent tests a change asks for
+git init -q -b main "$WORK/sel"
+cp -R "$REPO/tests" "$REPO/set-pieces" "$REPO/parts" "$WORK/sel/"
+(cd "$WORK/sel" && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -qm one)
+listed() { TEST_LIST=1 "$WORK/sel/tests/agents.sh" 2>&1 | grep -e would -e nothing; }
+check "no change, no agent tests" "nothing to run: no workflow was affected. Name one, or use 'all'." "$(listed)"
+echo >>"$WORK/sel/parts/read-only.md"
+check "a part runs the workflows that load it" "would run on claude: gaf-talk gaf-scout" "$(listed)"
+git -C "$WORK/sel" checkout -q .
+echo >>"$WORK/sel/set-pieces/gaf-referee/SKILL.md"
+check "a workflow runs those that load it" \
+  "would run on claude: gaf-attack gaf-reshape gaf-referee" "$(listed)"
+
+# --- the shell scripts
+if command -v shellcheck >/dev/null; then
+  # From the repo root, so that the "source=" paths in the scripts resolve.
+  (cd "$REPO" && shellcheck -x ./*.sh bin/* tests/*.sh) >"$WORK/out" 2>&1
+  code=$?
+  [ "$code" = 0 ] || sed 's/^/     /' "$WORK/out"
+  check "shellcheck finds nothing" 0 "$code"
+else
+  echo "skip shellcheck: not installed"
+fi
 
 # --- guards
 if command -v codex >/dev/null; then

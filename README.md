@@ -7,7 +7,7 @@ investigate, build and review with the same rules in either tool, from any
 project. You stay in charge of merging.
 
 ```
-/build fix: the export button does nothing on large reports
+/gaf-attack fix: the export button does nothing on large reports
 ```
 
 That creates a branch, runs your checks, writes a failing test, fixes the bug,
@@ -35,8 +35,8 @@ Clone https://github.com/mr-srivastava/gaffer into ~/gaffer. Read install.sh,
 tell me what it will link, and run it after I agree.
 ```
 
-Then open a new session in any project and type `/brainstorm` in Claude Code or
-`$brainstorm` in Codex.
+Then open a new session in any project and type `/gaf-talk` in Claude Code or
+`$gaf-talk` in Codex.
 
 ## Why
 
@@ -51,12 +51,13 @@ opinion from the one that did not write the code.
 
 | Say | What happens | Changes your project |
 | --- | --- | --- |
-| `/brainstorm <idea>` | Gives 2 or 3 options and recommends one | No |
-| `/investigate <problem>` | Finds the cause and shows the evidence | No |
-| `/build <task>` | Builds a feature or fixes a bug, then gets it reviewed | On a new branch |
-| `/refactor <task>` | Restructures code without changing behavior | On a new branch |
-| `/referee [base]` | Reviews the current branch | No |
-| `/team <large task>` | Splits it between up to 3 agents, checks each, reviews all together | On new branches |
+| `/gaf-talk <idea>` | Gives 2 or 3 options and recommends one | No |
+| `/gaf-scout <problem>` | Finds the cause and shows the evidence | No |
+| `/gaf-attack <task>` | Builds a feature or fixes a bug, then gets it reviewed | On a new branch |
+| `/gaf-reshape <task>` | Restructures code without changing behavior | On a new branch |
+| `/gaf-referee [base]` | Reviews the current branch | No |
+| `/gaf-squad <large task>` | Splits it between up to 3 agents, checks each, reviews all together | On new branches |
+| `/gaf-debrief [focus]` | Proposes lessons from this session for `AGENTS.md` | Only the lines you approve |
 
 Codex uses `$` in place of `/`. Workflows run only when you call them. Add
 limits such as "Claude only", "Codex only" or "no tests".
@@ -65,39 +66,48 @@ limits such as "Claude only", "Codex only" or "no tests".
 you:  idea or bug
         |
         v
-brainstorm / investigate      no changes
+gaf-talk / gaf-scout          no changes
         |
         v
-build / refactor              new branch, checks, commits
+gaf-attack / gaf-reshape      new branch, checks, commits
         |
         v
-referee (the other agent)     PLAY ON, YELLOW or RED
+gaf-referee (other agent)     PLAY ON, YELLOW or RED
         |
         v
 you:  read, merge, push
 ```
 
-For a task that splits into separate parts, use [`team`](docs/team.md):
+For a task that splits into separate parts, use [`gaf-squad`](docs/team.md):
 
 ```
-/team add CSV export and fix the date bug on the settings page
+/gaf-squad add CSV export and fix the date bug on the settings page
 ```
 
 ## What it may touch
 
-- `build` and `refactor` create a branch, commit to it and save a note in
+- `gaf-attack` and `gaf-reshape` create a branch, commit to it and save a note in
   `tasks/`. They stop if you have uncommitted work.
-- No workflow pushes or deploys. None merges, except that `team` merges its
+- No workflow pushes or deploys. None merges, except that `gaf-squad` merges its
   agents' branches into one new branch for you to review.
 - **A review sends your code to the reviewer's provider and uses that plan's
   limits.** [What is sent and what is left out](docs/referee.md).
 - These are written instructions, not locks. Only the referee's read-only
   reviewer is enforced by the tools. Claude Code also blocks its editing tools
-  for the first turn of `brainstorm`, `investigate` and `referee`.
+  for the first turn of `gaf-talk`, `gaf-scout`, `gaf-referee` and `gaf-debrief`.
 - `install.sh` only adds links: `~/.gaffer`, and one for each workflow in
-  `~/.claude/skills` and `~/.agents/skills`. It skips any name already taken.
+  `~/.claude/skills` and `~/.agents/skills`. It skips any name already taken,
+  and removes its own links to workflows that no longer exist.
 
-To remove the links:
+To get the newest version, check your setup, or remove the links:
+
+```bash
+./gaffer/update.sh
+```
+
+```bash
+./gaffer/doctor.sh
+```
 
 ```bash
 ./gaffer/uninstall.sh
@@ -146,10 +156,16 @@ You are the manager. The agents are your players.
 | Playing style | Default opinions | `playing-style.md` |
 | Tactical tweaks | Your overrides, not in git | `tactical-tweaks.md` |
 | Set pieces | Workflows | `set-pieces/` |
+| Talk, scout, attack, reshape, squad, debrief | Brainstorm, investigate, build, refactor, team, lessons learned | `set-pieces/gaf-*/` |
 | Referee | The reviewing agent | `bin/referee` |
 | Team | Several agents working at once | `bin/team` |
 | Play on, yellow, red | No problems, worth fixing, must fix | |
 | Released | Opinions that were dropped | `released.md` |
+
+## Change it
+
+[How the skills and scripts fit together](docs/development.md), and how to add a
+workflow.
 
 ## Tests
 
@@ -157,8 +173,9 @@ To check that the agents follow the workflows, run them for real in throwaway
 projects. This uses your Claude and Codex plans.
 
 ```bash
-./tests/agents.sh                  # both tools, every workflow
-./tests/agents.sh claude build     # one tool, one workflow
+./tests/agents.sh                  # Claude, what your changes affect
+./tests/agents.sh both all         # both tools, every workflow but squad
+./tests/agents.sh claude gaf-attack  # one tool, one workflow
 ```
 
 To check the scripts only, with fake reviewers that cost nothing and send

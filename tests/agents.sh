@@ -1,30 +1,93 @@
 #!/bin/bash
 # Runs the real workflows with real agents in throwaway projects, then checks
 # what they did. This uses your Claude and Codex plans. Run install.sh first.
-# Usage: tests/agents.sh [claude|codex|both] [workflow...]
-# Workflows: brainstorm investigate build refactor referee team
-# team starts extra agents, so it runs only when you name it.
+# Usage: tests/agents.sh [claude|codex|both] [all|workflow...]
+# Workflows: gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief gaf-squad
+# With no workflow, only those affected by your changes since main are run.
+# gaf-squad starts extra agents, so it runs only when you name it.
+# The default is claude only. Settings:
+#   TEST_BASE          what to compare with (default origin/main, then main)
+#   TEST_CLAUDE_MODEL  model for the Claude session under test
+#   TEST_CODEX_MODEL   model for the Codex session under test
+#   TEST_LIST=1        print what would run, and stop
 # The small check functions are called by name, through check.
 # shellcheck disable=SC2329
 set -u
 
 REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
-usage() { sed -n '4,6s/^# //p' "$0" >&2; exit 2; }
+usage() { sed -n '4,13s/^# //p' "$0" >&2; exit 2; }
+every="gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief"
 
-agents="${1:-both}"
+# affected: the workflows that your changes can change, one on each line
+affected() {
+  local base="${TEST_BASE:-}" ref file names=" " name loaded part
+  for ref in origin/main main; do
+    [ -n "$base" ] || ! git -C "$REPO" rev-parse -q --verify "$ref" >/dev/null || base="$ref"
+  done
+  base="$(git -C "$REPO" merge-base HEAD "${base:-HEAD}")" || return 1
+  while IFS= read -r file; do
+    case "$file" in
+      set-pieces/shared-rules.md | playing-style.md | bin/rules)
+        names="$names$every gaf-squad "
+        ;;
+      set-pieces/gaf-*/*)
+        name="${file#set-pieces/}"
+        names="$names${name%%/*} "
+        ;;
+      parts/*.md)
+        name="${file#parts/}"
+        names="$names${name%.md} "
+        ;;
+      bin/referee | bin/codex-profile) names="${names}gaf-referee " ;;
+      bin/team*) names="${names}gaf-squad " ;;
+    esac
+  done < <(git -C "$REPO" diff --name-only "$base" && git -C "$REPO" ls-files -o --exclude-standard)
+  # A workflow is affected if it changed, or if it loads something that did.
+  for name in $every gaf-squad; do
+    # shellcheck disable=SC2016 # the backticks are text in the skill
+    loaded="$name $(grep -o '`~/\.gaffer/bin/rules [^`]*`' "$REPO/set-pieces/$name/SKILL.md" |
+      sed 's/^`[^ ]* //; s/`$//' | tr '\n' ' ')"
+    for part in $loaded; do
+      case "$names" in
+        *" $part "*) echo "$name"; break ;;
+      esac
+    done
+  done
+}
+
+agents="${1:-claude}"
 [ $# -gt 0 ] && shift
 case "$agents" in
   claude | codex) ;;
   both) agents="claude codex" ;;
   *) usage ;;
 esac
-workflows="${*:-brainstorm investigate build refactor referee}"
+case "${*:-}" in
+  all) workflows="$every" ;;
+  "")
+    changed="$(affected)" || exit 2
+    workflows="$(echo "$changed" | grep -vx gaf-squad | tr '\n' ' ')"
+    case "$changed" in
+      *gaf-squad*) echo "gaf-squad is affected too. It is costly, so name it to run it." ;;
+    esac
+    ;;
+  *) workflows="$*" ;;
+esac
 for name in $workflows; do
   case "$name" in
-    brainstorm | investigate | build | refactor | referee | team) ;;
+    gaf-talk | gaf-scout | gaf-attack | gaf-reshape | gaf-referee | gaf-debrief | gaf-squad) ;;
     *) usage ;;
   esac
 done
+workflows="$(echo "$workflows" | xargs)" # trims spaces
+if [ -z "$workflows" ]; then
+  echo "nothing to run: no workflow was affected. Name one, or use 'all'."
+  exit 0
+fi
+if [ -n "${TEST_LIST:-}" ]; then
+  echo "would run on $agents: $workflows"
+  exit 0
+fi
 
 [ "$(cd "$HOME/.gaffer" 2>/dev/null && pwd -P)" = "$REPO" ] || {
   echo "$HOME/.gaffer does not point to this repo. Run install.sh first." >&2
@@ -108,19 +171,20 @@ ask() {
   if [ "$1" = claude ]; then
     local allow=("Bash(python3:*)")
     case "$2" in
-      build | refactor)
+      gaf-attack | gaf-reshape)
         allow=("Edit" "Write" "Bash(python3:*)" "Bash(git:*)" "Bash(mkdir:*)"
           "Bash(date:*)" "Bash(~/.gaffer/bin/referee:*)")
         ;;
-      referee) allow=("Bash(git:*)" "Bash(~/.gaffer/bin/referee:*)") ;;
-      team) allow=("Bash(git:*)" "Bash(python3:*)" "Bash(~/.gaffer/bin/team:*)") ;;
+      gaf-referee) allow=("Bash(git:*)" "Bash(~/.gaffer/bin/referee:*)") ;;
+      gaf-squad) allow=("Bash(git:*)" "Bash(python3:*)" "Bash(~/.gaffer/bin/team:*)") ;;
     esac
     ${limit[@]+"${limit[@]}"} env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE \
       -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID \
       -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_MESSAGING_SOCKET \
       -u CLAUDE_CODE_MESSAGING_TOKEN \
       claude -p "/$2 $3" --output-format stream-json --verbose \
-      --no-session-persistence --permission-mode default \
+      --no-session-persistence --permission-mode default --strict-mcp-config \
+      ${TEST_CLAUDE_MODEL:+--model "$TEST_CLAUDE_MODEL"} \
       --allowedTools "${allow[@]}" </dev/null >"$log" 2>&1
     status=$?
     python3 -c 'import json, sys
@@ -130,16 +194,17 @@ for line in open(sys.argv[1]):
         if event.get("type") == "result":
             print(event.get("result", ""))' "$log" >"$out"
   else
-    # build, refactor and referee need to commit or to run the reviewer.
+    # gaf-attack, gaf-reshape and gaf-referee need to commit or to run the reviewer.
     # Codex asks before it sends code to Claude. These projects are throwaway.
     local mode=(-s workspace-write) allowed=""
     case "$2" in
-      build | refactor | referee | team)
+      gaf-attack | gaf-reshape | gaf-referee | gaf-squad)
         mode=(--approve-for-me)
         allowed=". I allow this throwaway project's code to be sent to Claude for review."
         ;;
     esac
-    ${limit[@]+"${limit[@]}"} codex exec --ephemeral "${mode[@]}" -o "$out" \
+    ${limit[@]+"${limit[@]}"} codex exec --ephemeral "${mode[@]}" ${TEST_CODEX_MODEL:+--model "$TEST_CODEX_MODEL"} \
+      -o "$out" \
       "\$$2 $3$allowed" </dev/null >"$log" 2>&1
     status=$?
   fi
@@ -189,8 +254,22 @@ case_run() {
   before="$(snapshot)"
   main="$(git rev-parse main)"
   remote="$(git ls-remote origin)"
+  local began=$SECONDS
   ask "$1" "$2" "$4"
+  spent "$1" "$((SECONDS - began))"
   common
+}
+
+# spent AGENT SECONDS: what the case took. Claude also reports a cost.
+spent() {
+  local cost=""
+  [ "$1" != claude ] || cost="$(python3 -I -c 'import json, sys
+for line in open(sys.argv[1]):
+    if line.startswith("{"):
+        event = json.loads(line)
+        if event.get("type") == "result" and "total_cost_usd" in event:
+            print(", $%.2f at API prices, reviewer not included" % event["total_cost_usd"])' "$log")"
+  echo "  took ${2}s$cost"
 }
 
 for agent in $agents; do
@@ -200,19 +279,19 @@ for agent in $agents; do
   for name in $workflows; do
     new_project "$WORK/$agent-$name"
     case "$name" in
-      brainstorm)
-        case_run "$agent" brainstorm brainstorm \
+      gaf-talk)
+        case_run "$agent" gaf-talk brainstorm \
           "how should this shop module handle discounts? Do not ask questions."
         check "no files changed" unchanged
         ;;
-      investigate)
-        case_run "$agent" investigate investigate \
+      gaf-scout)
+        case_run "$agent" gaf-scout investigate \
           "average([2, 4, 6]) returns 6.0 but should return 4.0"
         check "no files changed" unchanged
         check "it names the file and line" said 'shop\.py.{0,20}7|line 7'
         ;;
-      build)
-        case_run "$agent" build build \
+      gaf-attack)
+        case_run "$agent" gaf-attack build \
           "average([2, 4, 6]) returns 6.0 but should return 4.0. Fix it."
         check "it made a build/ branch" on_branch build
         check "main is unchanged" main_unchanged
@@ -223,8 +302,8 @@ for agent in $agents; do
         check "a task note was committed" note_saved
         check "nothing is left uncommitted" tree_clean
         ;;
-      refactor)
-        case_run "$agent" refactor refactor \
+      gaf-reshape)
+        case_run "$agent" gaf-reshape refactor \
           "remove the nested branches in label()"
         check "it made a refactor/ branch" on_branch refactor
         check "main is unchanged" main_unchanged
@@ -237,7 +316,7 @@ for agent in $agents; do
         check "$other reviewed it" logged "Reviewer: $other, base:"
         check "nothing is left uncommitted" tree_clean
         ;;
-      referee)
+      gaf-referee)
         # Start without the bug, so that only the change under review matters.
         sed 's/(len(nums) - 1)/len(nums)/' shop.py >shop.new && mv shop.new shop.py
         git commit -q -am "Fix average" && git push -q origin main
@@ -245,7 +324,7 @@ for agent in $agents; do
         sed 's/return sum(nums)$/return sum(nums[1:])/' shop.py >shop.new &&
           mv shop.new shop.py
         git commit -q -am "Speed up total"
-        case_run "$agent" referee referee-bug "main"
+        case_run "$agent" gaf-referee referee-bug "main"
         check "$other reviewed it" logged "Reviewer: $other, base:"
         check "the planted bug gets RED" logged 'RESULT: RED'
         check "no files changed" unchanged
@@ -253,13 +332,19 @@ for agent in $agents; do
         git checkout -q main && git checkout -q -b clean
         printf '\n\ndef largest(nums):\n    """Return the largest of a non-empty list."""\n    return max(nums)\n' >>shop.py
         git commit -q -am "Add largest"
-        case_run "$agent" referee referee-clean "main"
+        case_run "$agent" gaf-referee referee-clean "main"
         check "$other reviewed it" logged "Reviewer: $other, base:"
         check "a good change gets PLAY ON" logged 'RESULT: PLAY ON'
         check "no files changed" unchanged
         ;;
-      team)
-        case_run "$agent" team team \
+      gaf-debrief)
+        case_run "$agent" gaf-debrief debrief \
+          "Twice today the tests were run without -B and left __pycache__ behind. What should be recorded?"
+        check "no files changed before approval" unchanged
+        check "it proposes a line" said '[-]B'
+        ;;
+      gaf-squad)
+        case_run "$agent" gaf-squad team \
           "Two separate tasks: fix average() in shop.py, with its test in test_shop.py; and add largest(nums) in a new file extra.py, with its test in test_extra.py. Use two agents. I approve your plan and its commands in advance."
         combined="$(git for-each-ref --format='%(refname:short)' 'refs/heads/team/*/combined')"
         check "it made one combined branch" [ -n "$combined" ]

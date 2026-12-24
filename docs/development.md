@@ -1,0 +1,49 @@
+# Development
+
+## Where each rule lives
+
+A rule is written once. Skills load it, they do not repeat it.
+
+| Kind of rule | File |
+| --- | --- |
+| Applies to every workflow | `set-pieces/shared-rules.md` |
+| An opinion about how to work | `playing-style.md` |
+| Shared by some workflows | `parts/<name>.md` |
+| One workflow only | `set-pieces/gaf-<name>/SKILL.md` |
+
+A skill loads what it needs with `bin/rules`, which prints the shared rules,
+the opinions, your tweaks, the project's `AGENTS.md`, and then each name you
+pass: a part or another workflow.
+
+```bash
+~/.gaffer/bin/rules clean-tree gaf-referee
+```
+
+## Add a workflow
+
+1. Create `set-pieces/gaf-<name>/SKILL.md`. Copy the frontmatter from a similar
+   one, and make `name:` match the folder.
+2. Copy `agents/openai.yaml` from another workflow.
+3. Load parts instead of writing their rules again.
+4. Add it to the table in the README and to `tests/agents.sh`.
+5. Run `tests/run.sh`, then `./install.sh`.
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `install.sh` | Links gaffer and its workflows, drops links to old ones |
+| `update.sh` | Pulls the current branch, then installs |
+| `doctor.sh` | Reports broken links and missing tools, changes nothing |
+| `uninstall.sh` | Removes gaffer's links |
+| `bin/links.sh` | The list of links, shared by the scripts above |
+| `bin/team` | Runs a squad: the command line and what its files share |
+| `bin/team-plan.sh` | Reads and validates a plan |
+| `bin/team-run.sh` | Starts, resumes, watches and cleans up agents |
+| `bin/team-check.sh` | Checks the work, combines it and reports |
+
+`tests/run.sh` checks the scripts and that the skills agree with each other. It
+costs nothing, and runs `shellcheck` on every script if it is installed.
+`tests/agents.sh` runs real agents and uses your plans. By default it runs
+only what your changes since `main` affect, on Claude. Before a release, run
+`tests/agents.sh both all` and `tests/agents.sh both gaf-squad`.

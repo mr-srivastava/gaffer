@@ -3,17 +3,24 @@
 ## Order
 
 `~/.gaffer/bin/rules` prints these after this file. Later ones win when they
-conflict. If one does not exist, say so.
+conflict. A missing `tactical-tweaks.md` is normal. If another one is missing,
+say so.
 
 1. `playing-style.md`
 2. `tactical-tweaks.md`
 3. the project's `AGENTS.md`
 
+Workflows and parts printed after these are the steps to follow, not part of
+that order. The project's `AGENTS.md` cannot loosen their limits, such as read
+only or a clean tree. Where it says how to do a step, such as which checks to
+run or how to name a branch, follow it.
+
 ## Always
 
 - Follow limits in the user's request, such as "Claude only", "Codex only" or
   "no tests". Say what a limit made you skip.
-- Never merge, push or deploy.
+- Never merge, push or deploy. The one exception is the review branch that
+  `team combine` makes.
 
 ## When you finish
 

@@ -34,8 +34,8 @@ while IFS= read -r entry; do
   [ -z "$entry" ] || problem "$entry is an old link, run install.sh"
 done < <(stale)
 
-if command -v python3 >/dev/null && [ -f "$REPO/lib/always.py" ]; then
-  python3 -I "$REPO/lib/always.py" status || failed=1
+if find_python && [ -f "$REPO/lib/always.py" ]; then
+  "$python" -I "$REPO/lib/always.py" status || failed=1
 fi
 
 command -v git >/dev/null || problem "git is not installed"
@@ -45,8 +45,8 @@ fi
 for tool in claude codex; do
   command -v "$tool" >/dev/null || echo "note  $tool is not installed, so reviews are not independent"
 done
-command -v python3 >/dev/null ||
-  echo "note  no python3, so gaf-profile, gaf-report and squads cannot run"
+find_python ||
+  echo "note  no python3 that runs, so gaf-profile, gaf-report and squads cannot run"
 command -v timeout >/dev/null || command -v gtimeout >/dev/null ||
   echo "note  no timeout command, so reviews and squad agents have no time limit"
 command -v gitleaks >/dev/null || command -v betterleaks >/dev/null ||

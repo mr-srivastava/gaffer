@@ -273,6 +273,25 @@ for tool in bash cat dirname git; do ln -s "$(command -v "$tool")" "$tools/$tool
 check "and rules say so when stack habits cannot load" yes "$(has 'stack habits were not loaded' "$WORK/out")"
 rm -r "$GAFFER_PROFILE/stacks"
 
+# Every script passes over it, not only history.
+home8="$WORK/home8"
+mkdir -p "$home8/.claude"
+HOME="$home8" "$REPO/install.sh" >/dev/null
+broken_run() { HOME="$home8" PATH="$broken:$PATH" "$REPO/$1" >"$WORK/out" 2>&1; }
+broken_run always-on.sh
+check "always-on passes over a broken python3" 0 $?
+broken_run doctor.sh
+check "so does doctor" yes "$(has 'rules in plain sessions: Claude Code' "$WORK/out")"
+broken_run always-off.sh
+check "and always-off" 0 $?
+broken_run always-on.sh
+broken_run uninstall.sh
+check "and uninstall" 0,0 "$?,$(grep -c 'bin/rules plain' "$home8/.claude/settings.json")"
+check "squads and agent tests read answers with it too" hi "$(
+  printf '{"type":"result","result":"hi"}\n' >"$WORK/answer.log"
+  PATH="$broken:$PATH" bash -c '. "$1/bin/agent.sh"; claude_result "$2"' _ "$REPO" "$WORK/answer.log"
+)"
+
 # --- the skills agree with each other
 # The patterns below match text in the skills, so nothing should expand.
 # shellcheck disable=SC2016,SC2088

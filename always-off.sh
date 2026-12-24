@@ -9,7 +9,9 @@ REPO="$(cd "$(dirname "$0")" && pwd -P)"
   echo "usage: $0" >&2
   exit 2
 }
-command -v python3 >/dev/null || { echo "always-off: python3 is not installed" >&2; exit 1; }
+# shellcheck source=bin/python.sh
+. "$REPO/bin/python.sh"
+find_python || { echo "always-off: no python3 that runs was found" >&2; exit 1; }
 
-python3 -I "$REPO/lib/always.py" off
+"$python" -I "$REPO/lib/always.py" off
 echo "Plain sessions no longer load gaffer's rules."

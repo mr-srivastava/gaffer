@@ -3,6 +3,8 @@
 # uninstall.sh and doctor.sh. Source it after setting REPO. Works with bash 3.2.
 # shellcheck source=bin/folders.sh
 . "$REPO/bin/folders.sh"
+# shellcheck source=bin/python.sh
+. "$REPO/bin/python.sh"
 SKILL_DIRS=("$(claude_folder)/skills" "$HOME/.agents/skills")
 
 # wanted: one "destination<tab>source" line for each link there should be

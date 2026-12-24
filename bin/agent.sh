@@ -3,6 +3,9 @@
 # How gaffer runs another agent, shared by referee, team and the agent tests.
 # Works with bash 3.2.
 
+# shellcheck source=bin/python.sh
+. "$(dirname "${BASH_SOURCE[0]}")/python.sh"
+
 # Put before every agent gaffer starts, claude or codex: it must not join the
 # session that runs it, nor load the rules meant for plain sessions.
 as_agent=(env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE -u CLAUDE_CODE_ENTRYPOINT
@@ -30,7 +33,8 @@ time_limit() {
 # claude_result LOG [FIELD]: prints the answer in a stream-json log, or another
 # field of its result
 claude_result() {
-  python3 -I -c 'import json, sys
+  find_python || return 1
+  "$python" -I -c 'import json, sys
 for line in open(sys.argv[1]):
     if line.startswith("{"):
         event = json.loads(line)

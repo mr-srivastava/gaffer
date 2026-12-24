@@ -341,6 +341,19 @@ check "the resumed work passes" 0 "$(tm check stop)"
 check "nothing is left to resume" 1 "$(tm resume stop claude)"
 cd "$project" || exit 1
 
+# --- which agent tests a change asks for
+git init -q -b main "$WORK/sel"
+cp -R "$REPO/tests" "$REPO/set-pieces" "$REPO/parts" "$WORK/sel/"
+(cd "$WORK/sel" && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -qm one)
+listed() { TEST_LIST=1 "$WORK/sel/tests/agents.sh" 2>&1 | grep -e would -e nothing; }
+check "no change, no agent tests" "nothing to run: no workflow was affected. Name one, or use 'all'." "$(listed)"
+echo >>"$WORK/sel/parts/read-only.md"
+check "a part runs the workflows that load it" "would run on claude: gaf-talk gaf-scout" "$(listed)"
+git -C "$WORK/sel" checkout -q .
+echo >>"$WORK/sel/set-pieces/gaf-referee/SKILL.md"
+check "a workflow runs those that load it" \
+  "would run on claude: gaf-attack gaf-reshape gaf-referee" "$(listed)"
+
 # --- the shell scripts
 if command -v shellcheck >/dev/null; then
   # From the repo root, so that the "source=" paths in the scripts resolve.

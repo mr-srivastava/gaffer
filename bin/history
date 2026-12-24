@@ -1,0 +1,12 @@
+#!/bin/bash
+# Reads what you typed in Claude Code sessions. Works with bash 3.2.
+# Usage: history stats [filters]     (counts per project, no message text)
+#        history extract [filters]   (writes what you typed, secrets removed)
+#        history show NUMBER         (prints one part of the last extract)
+#        history clean               (deletes the extract)
+# Filters: --since DAYS|YYYY-MM-DD, --project NAME, --exclude NAME,
+#          --last N, --session ID|current
+set -eu
+here="$(cd "$(dirname "$0")" && pwd -P)"
+command -v python3 >/dev/null || { echo "history: python3 is not installed" >&2; exit 1; }
+exec python3 -I "$here/../lib/history.py" "$@"

@@ -71,7 +71,8 @@ secret_name() {
   esac
   return 1
 }
-SECRETS='-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}'
+# The key formats are shared with bin/history.
+SECRETS="$(cat "$here/../lib/secrets.regex")"
 has_secret() { LC_ALL=C grep -aqE -e "$SECRETS" "$1"; }
 # behind_link PATH: is a folder above PATH a link? What is there is not the
 # project's file, and git shows the project's own file as removed.

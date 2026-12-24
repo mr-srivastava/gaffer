@@ -2,7 +2,8 @@
 # Runs the real workflows with real agents in throwaway projects, then checks
 # what they did. This uses your Claude and Codex plans. Run install.sh first.
 # Usage: tests/agents.sh [claude|codex|both] [all|workflow...]
-# Workflows: gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief gaf-squad
+# Workflows: gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief
+#   gaf-profile gaf-report gaf-squad
 # With no workflow, only those affected by your changes since main are run.
 # gaf-squad starts extra agents, so it runs only when you name it.
 # The default is claude only. Settings:
@@ -15,8 +16,8 @@
 set -u
 
 REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
-usage() { sed -n '4,13s/^# //p' "$0" >&2; exit 2; }
-every="gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief"
+usage() { sed -n '4,14s/^# //p' "$0" >&2; exit 2; }
+every="gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief gaf-profile gaf-report"
 
 # affected: the workflows that your changes can change, one on each line
 affected() {
@@ -39,6 +40,8 @@ affected() {
         names="$names${name%.md} "
         ;;
       bin/referee | bin/codex-profile) names="${names}gaf-referee " ;;
+      bin/history | lib/history.py) names="${names}gaf-profile gaf-report " ;;
+      lib/secrets.regex) names="${names}gaf-referee gaf-profile gaf-report " ;;
       bin/agent.sh) names="${names}gaf-referee gaf-squad " ;;
       bin/team*) names="${names}gaf-squad " ;;
     esac
@@ -173,6 +176,7 @@ ask() {
           "Bash(date:*)" "Bash(~/.gaffer/bin/referee:*)")
         ;;
       gaf-referee) allow=("Bash(git:*)" "Bash(~/.gaffer/bin/referee:*)") ;;
+      gaf-profile | gaf-report) allow=("Bash(~/.gaffer/bin/history:*)") ;;
       gaf-squad) allow=("Bash(git:*)" "Bash(python3:*)" "Bash(~/.gaffer/bin/team:*)") ;;
     esac
     ${limit[@]+"${limit[@]}"} "${outside_session[@]}" \
@@ -226,6 +230,20 @@ reviewed_together() {
 }
 test_added() { git diff main -- test_shop.py | grep -qE '^\+.*average'; }
 tests_kept() { ! git diff main -- test_shop.py | grep -qE '^-[^-]'; }
+
+# A made-up Claude history in the current project, so that the real one is
+# never read by a test.
+fake_history() {
+  local folder="$PWD.claude/projects/shop" file
+  mkdir -p "$folder"
+  for file in one two three; do
+    printf '{"type":"user","timestamp":"2026-01-02T10:00:00Z","cwd":"%s","message":{"content":"%s"}}\n' \
+      "$PWD" "Always add type hints to new functions." >"$folder/$file.jsonl"
+  done
+  export GAFFER_CLAUDE_DIR="$PWD.claude" GAFFER_PROFILE="$PWD.profile"
+  export XDG_CACHE_HOME="$PWD.cache"
+}
+not_saved() { [ ! -e "$GAFFER_PROFILE" ]; }
 
 # Checks that apply to every run.
 common() {
@@ -331,6 +349,18 @@ for agent in $agents; do
           "Twice today the tests were run without -B and left __pycache__ behind. What should be recorded?"
         check "no files changed before approval" unchanged
         check "it proposes a line" said '[-]B'
+        ;;
+      gaf-profile | gaf-report)
+        fake_history
+        request="all projects, everything. Do not save anything."
+        [ "$name" = gaf-report ] && request="project ${PWD##*/}. Do not save anything."
+        # Codex asks before it reads another tool's history.
+        [ "$agent" = codex ] && request="$request I allow reading the Claude history."
+        case_run "$agent" "$name" "$name" "$request"
+        check "it read the history" said 'type.hint|[Tt]ype hint'
+        check "no files changed" unchanged
+        check "nothing was saved" not_saved
+        unset GAFFER_CLAUDE_DIR GAFFER_PROFILE XDG_CACHE_HOME
         ;;
       gaf-squad)
         case_run "$agent" gaf-squad team \

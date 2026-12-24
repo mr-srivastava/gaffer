@@ -13,19 +13,37 @@ Only Claude Code history is read for now.
 
 ## What is read
 
-`~/.gaffer/bin/history` picks out of `~/.claude/projects` only what you typed,
-how often you interrupted the agent or refused an action, and which options you
-picked when asked. It leaves out tool output, the agent's replies, pasted text,
-subagents and messages from other agents. It cuts long messages and replaces
-keys, passwords, connection strings and email addresses it recognizes.
+`~/.gaffer/bin/history` reads `~/.claude/projects` and keeps what you typed,
+the questions the agent asked you with your answers, and how often you
+interrupted, refused an action or a command failed. It notes which kinds of
+files were edited, to tell your stacks apart. It leaves out tool output, the
+agent's replies, pasted text, subagents and messages from other agents. It cuts
+long messages and replaces keys, passwords, connection strings and email
+addresses it recognizes.
 
-**What is left is sent to Claude when a workflow reads it**, and uses your plan
-limits. The secret check can miss things. Leave out a project you would rather
-not include:
+**What is left is sent to the model when a workflow reads it**, and uses your
+plan limits. In Codex that means another provider, so it asks first. The secret
+check can miss things.
+
+`/gaf-profile` asks which projects to leave out and how far back to go. You can
+also say so up front:
+
+```
+/gaf-profile leave out work-app, last 90 days
+```
+
+To see for yourself what would be read, without sending it anywhere:
 
 ```bash
 ~/.gaffer/bin/history stats
+```
+
+```bash
 ~/.gaffer/bin/history extract --since 90 --exclude work-app
+```
+
+```bash
+~/.gaffer/bin/history show 1
 ```
 
 The extract is kept in `~/.cache/gaffer/history`, readable only by you. The
@@ -38,8 +56,8 @@ changed.
 
 ## What is saved
 
-Nothing is saved until you approve it. It goes in `~/.config/gaffer`, outside
-this repo and every project:
+Nothing is saved to your profile until you approve it. It goes in
+`~/.config/gaffer`, outside this repo and every project:
 
 | File | Holds |
 | --- | --- |
@@ -48,8 +66,8 @@ this repo and every project:
 | `reports/` | Match reports |
 
 Set `GAFFER_PROFILE` to keep it somewhere else. You may put the folder under
-git. `bin/rules` loads `general.md`, and the stack files that match the project
-you are in.
+git. The `gaf-` workflows load `general.md`, and the stack files that match the
+project you are in. With `always-on`, other sessions do too.
 
 Entries have the same shape as the opinions, so an entry with the name of an
 opinion replaces it. Later ones win: opinions, `general.md`, stack files,

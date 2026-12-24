@@ -18,8 +18,8 @@ is kept, or must hold for everyone, such as asking before deleting data, goes in
 a part or a skill.
 
 A skill loads what it needs with `bin/rules`, which prints the shared rules,
-the opinions, your tweaks, the project's `AGENTS.md`, and then each name you
-pass: a part or another workflow.
+the opinions, your profile and tweaks, the project's `AGENTS.md`, and then each
+name you pass: a part or another workflow.
 
 ```bash
 ~/.gaffer/bin/rules clean-tree gaf-referee
@@ -44,6 +44,9 @@ pass: a part or another workflow.
 | `uninstall.sh` | Removes gaffer's links, and turns off `always-on` |
 | `always-on.sh`, `always-off.sh` | Load rules in plain sessions or stop, with `lib/always.py` |
 | `bin/links.sh` | The list of links, shared by the scripts above |
+| `bin/rules` | Prints the rules a workflow or plain session follows |
+| `bin/referee` | Runs a review |
+| `bin/codex-profile` | What a Codex reviewer may read |
 | `bin/history` | Reads Claude Code history, with `lib/history.py` |
 | `bin/python.sh` | Finds a `python3` that starts |
 | `bin/folders.sh`, `lib/folders.py` | Where Claude Code and Codex keep their files |
@@ -58,5 +61,12 @@ pass: a part or another workflow.
 `tests/run.sh` checks the scripts and that the skills agree with each other. It
 costs nothing, and runs `shellcheck` on every script if it is installed.
 `tests/agents.sh` runs real agents and uses your plans. By default it runs
-only what your changes since `main` affect, on Claude. Before a release, run
+only what your changes since `main` affect, on Claude, and never `gaf-squad`
+unless you name it. It needs `install.sh` run from this clone. `TEST_LIST=1`
+shows what would run without running it. Before a release, run
 `tests/agents.sh both all` and `tests/agents.sh both gaf-squad`.
+
+## Send a change
+
+Changes to `main` go through a pull request. There is no CI, so run
+`tests/run.sh` yourself first.

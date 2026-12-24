@@ -214,6 +214,36 @@ moved_run uninstall.sh
 check "uninstall removes the links there" 0 "$(count_links "$moved")"
 check "and the ones left in ~/.claude" 0 "$(count_links "$home6/.claude")"
 
+# Hooks written by an earlier gaffer, with a part that has since gone.
+home7="$WORK/home7"
+mkdir -p "$home7/.claude"
+HOME="$home7" "$REPO/install.sh" >/dev/null
+echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"~/.gaffer/bin/rules plain retired"}]}]}}' \
+  >"$home7/.claude/settings.json"
+HOME="$home7" "$REPO/doctor.sh" >"$WORK/out" 2>&1
+check "doctor reports old hooks" yes "$(has '^FIX.*run always-on.sh' "$WORK/out")"
+HOME="$home7" "$REPO/always-on.sh" >/dev/null
+check "always-on replaces them" no "$(has 'plain retired' "$home7/.claude/settings.json")"
+"$REPO/bin/rules" plain retired >"$WORK/out" 2>&1
+check "a retired part does not fail its hook" 0 $?
+check "and says what to do" yes "$(has 'run always-on.sh' "$WORK/out")"
+# Every hook always-on writes is one that rules knows.
+while IFS= read -r command; do
+  (HOME="$home7" bash -c "$command") >"$WORK/out" 2>&1
+  code=$?
+  check "the hook runs: $command" 0,no "$code,$(has 'no longer has' "$WORK/out")"
+done < <(python3 -I -c 'import json, sys
+for group in json.load(open(sys.argv[1]))["hooks"]["SessionStart"]:
+    for hook in group["hooks"]:
+        print(hook["command"])' "$home7/.claude/settings.json")
+# Without python3, uninstall cannot edit the files, so it has to say so.
+nopython="$WORK/nopython"
+mkdir "$nopython"
+for tool in bash dirname readlink grep rm; do ln -s "$(command -v "$tool")" "$nopython/$tool"; done
+HOME="$home7" PATH="$nopython" "$nopython/bash" "$REPO/uninstall.sh" >"$WORK/out" 2>&1
+check "uninstall without python3 stops while the rules are on" 1 $?
+check "and keeps gaffer linked" yes "$([ -L "$home7/.gaffer" ] && echo yes)"
+
 "$REPO/bin/rules" plain >"$WORK/out"
 check "plain rules hold the opinions" yes "$(has '^change-size:' "$WORK/out")"
 check "and no workflow limits" no "$(has 'Never merge, push or deploy' "$WORK/out")"

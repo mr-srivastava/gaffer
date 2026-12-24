@@ -60,7 +60,8 @@ if [ "${1:-}" = plain ]; then
     habits) capped habits habits ;;
     project) capped project agents_file ;;
     all) intro; habits; agents_file ;;
-    *) echo "rules: plain takes style, habits or project" >&2; exit 2 ;;
+    # A hook from an earlier gaffer must not fail every session.
+    *) echo "rules: plain no longer has a part called $2, run always-on.sh" ;;
   esac
   exit 0
 fi

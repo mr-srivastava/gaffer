@@ -7,6 +7,7 @@ Codex gets a section in its AGENTS.md instead.
 """
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -24,6 +25,8 @@ AGENTS = os.path.join(CODEX, "AGENTS.md")
 # One hook for each part, because Claude Code limits each one's output.
 RULES = "~/.gaffer/bin/rules plain "
 COMMANDS = [RULES + part for part in ("style", "habits", "project")]
+# Any part, so that hooks from an earlier gaffer are still known as its own.
+OURS = re.compile(re.escape(RULES) + r"[a-z]+")
 
 START = "<!-- GAFFER_START -->"
 END = "<!-- GAFFER_END -->"
@@ -87,7 +90,8 @@ def settings():
 
 
 def ours(hook):
-    return hook.get("command") in COMMANDS
+    command = hook.get("command")
+    return isinstance(command, str) and bool(OURS.fullmatch(command))
 
 
 def without_ours(groups):
@@ -104,8 +108,7 @@ def without_ours(groups):
 
 def hooks_on(data):
     groups = data.get("hooks", {}).get("SessionStart", [])
-    found = {h.get("command") for g in groups for h in g.get("hooks", [])}
-    return [c for c in COMMANDS if c in found]
+    return sorted(h["command"] for g in groups for h in g.get("hooks", []) if ours(h))
 
 
 def set_claude(on):
@@ -155,8 +158,8 @@ def set_codex(on):
 def status():
     found = hooks_on(settings())
     codex = START in agents()
-    if found and len(found) != len(COMMANDS):
-        print(f"FIX   {SETTINGS} has only some of gaffer's hooks, run always-on.sh")
+    if found and found != sorted(COMMANDS):
+        print(f"FIX   {SETTINGS} has old or missing gaffer hooks, run always-on.sh")
         return 1
     where = [name for name, on in (("Claude Code", found), ("Codex", codex)) if on]
     print(f"note  rules in plain sessions: {', '.join(where) or 'off'}")

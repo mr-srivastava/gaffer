@@ -38,8 +38,9 @@ it. The others use the tool you give.
 - Every agent uses your plan limits and sends code to its provider.
 - Agents cannot ask you questions while they run. They write them down and stop.
 - Claude agents may edit files and run git, the referee, and the commands named
-  in the plan. Read the plan before you approve it. These permissions do not
-  confine an agent to its worktree.
+  in the plan, with any further arguments. An `allow:` line adds more. Read the
+  plan before you approve it. These permissions do not confine an agent to its
+  worktree.
 - A check that needs something a new worktree does not have, such as `.env`,
   will fail.
 

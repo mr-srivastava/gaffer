@@ -28,25 +28,25 @@ EOF
   fi
 }
 
+# planned_commands: each setup and check line, and each command in a line that
+# joins several, because Claude matches those one at a time
+planned_commands() {
+  cat "$run/setup" "$run/check" |
+    awk '{ print; n = split($0, part, /&&|[|][|]|[;|]/); if (n > 1) for (i = 1; i <= n; i++) print part[i] }' |
+    sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d'
+}
+
 # worker TASK AGENT, run inside the task's worktree
 worker() {
-  local task="$1" agent="$2" out="$run/task/$1" status=0 line allow limit=() t agent_pid
-  for t in timeout gtimeout; do
-    if command -v "$t" >/dev/null; then
-      limit=("$t" -k 10 "${TEAM_TIMEOUT:-3600}")
-      break
-    fi
-  done
+  local task="$1" agent="$2" out="$run/task/$1" status=0 line allow limit=() agent_pid
+  time_limit "${TEAM_TIMEOUT:-3600}"
   if [ "$agent" = claude ]; then
     allow=("Edit" "Write" "Bash(git:*)" "Bash(mkdir:*)" "Bash(date:*)"
       "Bash(~/.gaffer/bin/rules:*)" "Bash(~/.gaffer/bin/referee:*)")
     # The commands the user approved in the plan.
-    while IFS= read -r line; do allow+=("Bash(${line%% *}:*)"); done < <(cat "$run/setup" "$run/check")
+    while IFS= read -r line; do allow+=("Bash($line:*)"); done < <(planned_commands)
     while IFS= read -r line; do allow+=("$line"); done <"$run/allow"
-    ${limit[@]+"${limit[@]}"} env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE \
-      -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID \
-      -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_MESSAGING_SOCKET \
-      -u CLAUDE_CODE_MESSAGING_TOKEN \
+    ${limit[@]+"${limit[@]}"} "${outside_session[@]}" \
       claude -p "$(request "$task" claude)" --output-format stream-json --verbose \
       --no-session-persistence --permission-mode default \
       --allowedTools "${allow[@]}" </dev/null >"$out/log" 2>&1 &
@@ -61,12 +61,8 @@ worker() {
   trap 'kill "$agent_pid" 2>/dev/null; exit 130' TERM INT HUP
   wait "$agent_pid" || status=$?
   if [ "$agent" = claude ]; then
-    python3 -I -c 'import json, sys
-for line in open(sys.argv[1]):
-    if line.startswith("{"):
-        event = json.loads(line)
-        if event.get("type") == "result":
-            print(event.get("result", ""))' "$out/log" >"$out/answer" || status=1
+    # A stopped agent can leave half a line. Keep the exit code it stopped with.
+    claude_result "$out/log" >"$out/answer" || [ "$status" -ne 0 ] || status=1
   fi
   echo "$status" >"$out/status"
   echo "$task ($agent) stopped with exit code $status"

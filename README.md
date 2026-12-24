@@ -18,7 +18,8 @@ This is v0.3, an early experiment. Expect it to change.
 ## Start
 
 You need macOS or Linux, git, and Claude Code or Codex signed in. A review by
-the other agent needs both. Linux support is untested.
+the other agent needs both. `gaf-profile`, `gaf-report`, `gaf-squad` and
+`always-on` also need `python3`. Linux support is untested.
 
 ```bash
 git clone https://github.com/mr-srivastava/gaffer.git
@@ -46,7 +47,7 @@ An agent that reviews its own work tends to agree with itself. An agent with no
 standing rules skips the failing test, or says "done" without showing you why.
 And what you teach one tool, the other never hears.
 
-gaffer keeps your rules in one file that both tools read, and gets a second
+gaffer keeps your rules in one place that both tools read, and gets a second
 opinion from the one that did not write the code.
 
 ## The workflows
@@ -64,7 +65,8 @@ opinion from the one that did not write the code.
 | `/gaf-report` | Says what got in your way in a session | No, saves outside it |
 
 For anything beyond a small change, `gaf-attack` writes a plan in `tasks/`
-first. It waits for your approval when the change is costly to undo, and splits
+first. It waits for your approval when the task is unclear, or changes a data
+model, a public interface or the architecture, or adds a dependency. It splits
 large work into phases you can try, one for each session. To go on to the next
 phase, type `/gaf-attack continue <note>` in a new session.
 
@@ -104,11 +106,11 @@ For a task that splits into separate parts, use [`gaf-squad`](docs/team.md):
 - These are written instructions, not locks. Only the referee's read-only
   reviewer is enforced by the tools. Claude Code also blocks its editing tools
   for the first turn of `gaf-talk`, `gaf-scout`, `gaf-referee` and `gaf-debrief`.
-- `install.sh` only adds links: `~/.gaffer`, and one for each workflow in
+- `install.sh` only makes links: `~/.gaffer`, and one for each workflow in
   `~/.claude/skills` and `~/.agents/skills`. It skips any name already taken,
   and removes its own links to workflows that no longer exist. If you set
-  `CLAUDE_CONFIG_DIR`, Claude Code's files are read from there instead of
-  `~/.claude`.
+  `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, gaffer uses that folder in place of
+  `~/.claude` or `~/.codex`.
 
 The rules apply inside the workflows. To load them in every session, run:
 
@@ -121,7 +123,8 @@ It adds `SessionStart` hooks to `~/.claude/settings.json` and a section to
 opinions, including a failing test before a bug fix and a second-agent review of
 larger changes. `./gaffer/always-off.sh` undoes it.
 
-To get the newest version, check your setup, or remove the links:
+To get the newest version of the branch you are on, check your setup, or
+remove gaffer:
 
 ```bash
 ./gaffer/update.sh
@@ -135,12 +138,14 @@ To get the newest version, check your setup, or remove the links:
 ./gaffer/uninstall.sh
 ```
 
+`uninstall.sh` also turns off `always-on`. It leaves your profile in place.
 To move the clone, uninstall first, move it, then install again.
 
 ## Block pushes
 
 "Never push" is a written instruction. To have the tools refuse as well, add
-either of these. They also block pushes that you ask an agent to make.
+either of these. They block merging a pull request with `gh` too, and apply
+even when you ask an agent to push or merge.
 
 - **Codex:** copy [guards/codex-no-push.rules](guards/codex-no-push.rules) to
   `~/.codex/rules/`. Codex rules are experimental.
@@ -181,7 +186,7 @@ You are the manager. The agents are your players.
 | Playing style | Default opinions | `playing-style.md` |
 | Tactical tweaks | Your overrides, not in git | `tactical-tweaks.md` |
 | Set pieces | Workflows | `set-pieces/` |
-| Talk, scout, attack, reshape, squad, debrief, report | Brainstorm, investigate, build, refactor, team, lessons learned, retrospective | `set-pieces/gaf-*/` |
+| Talk, scout, attack, reshape, squad, debrief, profile, report | Brainstorm, investigate, build, refactor, team, lessons learned, setup from history, retrospective | `set-pieces/gaf-*/` |
 | Referee | The reviewing agent | `bin/referee` |
 | Team | Several agents working at once | `bin/team` |
 | Play on, yellow, red | No problems, worth fixing, must fix | |
@@ -195,7 +200,7 @@ workflow.
 ## Tests
 
 To check that the agents follow the workflows, run them for real in throwaway
-projects. This uses your Claude and Codex plans.
+projects. This uses your Claude and Codex plans. Run `./install.sh` first.
 
 ```bash
 ./tests/agents.sh                  # Claude, what your changes affect

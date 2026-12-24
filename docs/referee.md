@@ -6,7 +6,9 @@
 
 The first argument is the reviewer. It reviews everything changed since the
 base branch, including uncommitted and new files. Without a base branch it uses
-the remote's default branch, then `main` or `master`.
+the remote's default branch, then `main` or `master`. The reviewer must be
+installed and signed in. A change whose diff is over 400,000 bytes is too large
+for one run and is not reviewed.
 
 It works on macOS and Linux. On Linux, the Codex sandbox needs `bubblewrap`, and
 some systems, Ubuntu among them, must be set to allow unprivileged user
@@ -24,9 +26,10 @@ The reviewer's provider gets the diff and any project files the reviewer reads.
 This uses that plan's limits.
 
 The reviewer works on a temporary copy of the project. The copy leaves out
-ignored files, links and what is behind a linked folder, large files, `.env`
-files, keys and other likely secrets. Changed files that were left out are
-listed as not reviewed. A changed file that cannot be read stops the review.
+ignored files, links and what is behind a linked folder, files over 500,000
+bytes, `.env` files, keys and other likely secrets. Changed files that were
+left out are listed as not reviewed. A changed file that cannot be read stops
+the review.
 
 The built-in secret check goes by file name and known key formats. If
 [Betterleaks](https://github.com/betterleaks/betterleaks) or

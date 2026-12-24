@@ -2,13 +2,14 @@
 # Runs the real workflows with real agents in throwaway projects, then checks
 # what they did. This uses your Claude and Codex plans. Run install.sh first.
 # Usage: tests/agents.sh [claude|codex|both] [workflow...]
-# Workflows: brainstorm investigate build refactor referee
+# Workflows: brainstorm investigate build refactor referee team
+# team starts extra agents, so it runs only when you name it.
 # The small check functions are called by name, through check.
 # shellcheck disable=SC2329
 set -u
 
 REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
-usage() { sed -n '4,5s/^# //p' "$0" >&2; exit 2; }
+usage() { sed -n '4,6s/^# //p' "$0" >&2; exit 2; }
 
 agents="${1:-both}"
 [ $# -gt 0 ] && shift
@@ -20,7 +21,7 @@ esac
 workflows="${*:-brainstorm investigate build refactor referee}"
 for name in $workflows; do
   case "$name" in
-    brainstorm | investigate | build | refactor | referee) ;;
+    brainstorm | investigate | build | refactor | referee | team) ;;
     *) usage ;;
   esac
 done
@@ -112,6 +113,7 @@ ask() {
           "Bash(date:*)" "Bash(~/.gaffer/bin/referee:*)")
         ;;
       referee) allow=("Bash(git:*)" "Bash(~/.gaffer/bin/referee:*)") ;;
+      team) allow=("Bash(git:*)" "Bash(python3:*)" "Bash(~/.gaffer/bin/team:*)") ;;
     esac
     ${limit[@]+"${limit[@]}"} env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE \
       -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID \
@@ -132,7 +134,7 @@ for line in open(sys.argv[1]):
     # Codex asks before it sends code to Claude. These projects are throwaway.
     local mode=(-s workspace-write) allowed=""
     case "$2" in
-      build | refactor | referee)
+      build | refactor | referee | team)
         mode=(--approve-for-me)
         allowed=". I allow this throwaway project's code to be sent to Claude for review."
         ;;
@@ -160,6 +162,14 @@ tests_pass() { python3 -B -m unittest; }
 python_says() { python3 -B -c "from shop import *; assert $1"; }
 tree_clean() { [ -z "$(git status --porcelain)" ]; }
 note_saved() { git ls-files tasks | grep -q '\.md$'; }
+combined_says() { git show "$combined:$1" | grep -q -e "$2"; }
+# Read from the script's own results, not from what the agent says.
+reviewed_together() {
+  local id
+  id="$(printf '%s' "$(pwd -P)" | cksum | cut -d ' ' -f 1)"
+  grep -q 'combined: .* review says' \
+    "${XDG_CACHE_HOME:-$HOME/.cache}/gaffer/team/${PWD##*/}-$id"/*/results
+}
 test_added() { git diff main -- test_shop.py | grep -qE '^\+.*average'; }
 tests_kept() { ! git diff main -- test_shop.py | grep -qE '^-[^-]'; }
 
@@ -247,6 +257,16 @@ for agent in $agents; do
         check "$other reviewed it" logged "Reviewer: $other, base:"
         check "a good change gets PLAY ON" logged 'RESULT: PLAY ON'
         check "no files changed" unchanged
+        ;;
+      team)
+        case_run "$agent" team team \
+          "Two separate tasks: fix average() in shop.py, with its test in test_shop.py; and add largest(nums) in a new file extra.py, with its test in test_extra.py. Use two agents. I approve your plan and its commands in advance."
+        combined="$(git for-each-ref --format='%(refname:short)' 'refs/heads/team/*/combined')"
+        check "it made one combined branch" [ -n "$combined" ]
+        check "main is unchanged" main_unchanged
+        check "the bug is fixed there" combined_says shop.py '/ len(nums)$'
+        check "the new function is there" combined_says extra.py 'def largest'
+        check "the combined work was reviewed" reviewed_together
         ;;
     esac
     cd "$WORK" || exit 1

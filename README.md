@@ -56,6 +56,7 @@ opinion from the one that did not write the code.
 | `/build <task>` | Builds a feature or fixes a bug, then gets it reviewed | On a new branch |
 | `/refactor <task>` | Restructures code without changing behavior | On a new branch |
 | `/referee [base]` | Reviews the current branch | No |
+| `/team <large task>` | Splits it between up to 3 agents, checks each, reviews all together | On new branches |
 
 Codex uses `$` in place of `/`. Workflows run only when you call them. Add
 limits such as "Claude only", "Codex only" or "no tests".
@@ -76,11 +77,18 @@ referee (the other agent)     PLAY ON, YELLOW or RED
 you:  read, merge, push
 ```
 
+For a task that splits into separate parts, use [`team`](docs/team.md):
+
+```
+/team add CSV export and fix the date bug on the settings page
+```
+
 ## What it may touch
 
 - `build` and `refactor` create a branch, commit to it and save a note in
   `tasks/`. They stop if you have uncommitted work.
-- No workflow merges, pushes or deploys.
+- No workflow pushes or deploys. None merges, except that `team` merges its
+  agents' branches into one new branch for you to review.
 - **A review sends your code to the reviewer's provider and uses that plan's
   limits.** [What is sent and what is left out](docs/referee.md).
 - These are written instructions, not locks. Only the referee's read-only
@@ -139,6 +147,7 @@ You are the manager. The agents are your players.
 | Tactical tweaks | Your overrides, not in git | `tactical-tweaks.md` |
 | Set pieces | Workflows | `set-pieces/` |
 | Referee | The reviewing agent | `bin/referee` |
+| Team | Several agents working at once | `bin/team` |
 | Play on, yellow, red | No problems, worth fixing, must fix | |
 | Released | Opinions that were dropped | `released.md` |
 

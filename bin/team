@@ -1,0 +1,355 @@
+#!/bin/bash
+# Runs several agents at once, each in its own worktree, and checks their work.
+# Works with bash 3.2.
+# Usage: team plan NAME            (reads the plan from standard input)
+#        team start NAME <claude|codex>
+#        team check NAME
+#        team combine NAME <claude|codex>   (the argument is the reviewer)
+#        team report NAME
+#        team clean NAME           (removes the worktrees, keeps the branches)
+# TEAM_TIMEOUT sets the time limit for each agent in seconds (default 3600).
+set -eu -o pipefail
+
+die() { echo "team error: $*" >&2; exit 1; }
+usage() { sed -n '4,9s/^# //p' "$0" >&2; exit 2; }
+
+[ $# -ge 2 ] || usage
+command="$1"
+name="$2"
+with="${3:-}"
+here="$(cd "$(dirname "$0")" && pwd -P)"
+case "$name" in "" | *[!a-z0-9-]*) die "a name may hold a-z, 0-9 and -" ;; esac
+
+top="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git repository"
+cd "$top"
+# Outside the repository, so that the run never shows up in git status.
+id="$(printf '%s' "$top" | cksum | cut -d ' ' -f 1)"
+run="${XDG_CACHE_HOME:-$HOME/.cache}/gaffer/team/${top##*/}-$id/$name"
+
+# git status without the folder a coding tool creates for itself
+dirty() { git -C "$1" status --porcelain | grep -v '^?? \.serena/' || true; }
+tasks() { cat "$run/tasks"; }
+field() { cat "$run/task/$1/$2" 2>/dev/null || true; } # TASK FIELD
+branch() { echo "team/$name/$1"; }
+tool() {
+  case "$1" in claude | codex) command -v "$1" >/dev/null || die "$1 is not installed" ;; *) usage ;; esac
+}
+
+# covers ENTRY PATH: is PATH the entry, or inside it?
+covers() {
+  local entry="${1%/}"
+  case "$2" in ("$entry" | "$entry"/*) return 0 ;; esac
+  return 1
+}
+
+read_plan() {
+  local line key value task="" count=0 a b x y
+  [ ! -e "$run" ] || die "the name $name is already used, choose another"
+  mkdir -p "$run/task"
+  trap 'rm -rf "$run"' EXIT
+  : >"$run/tasks"
+  : >"$run/check"
+  : >"$run/setup"
+  : >"$run/allow"
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in "" | "#"*) continue ;; esac
+    key="${line%%:*}"
+    value="${line#*:}"
+    value="${value# }"
+    [ "$key" != "$line" ] && [ -n "$value" ] || die "cannot read this line of the plan: $line"
+    case "$key" in
+      check | setup | allow) printf '%s\n' "$value" >>"$run/$key" ;;
+      send-to-claude) [ "$value" != yes ] || : >"$run/send-to-claude" ;;
+      task)
+        case "$value" in *[!a-z0-9-]* | combined) die "bad task name: $value" ;; esac
+        [ ! -e "$run/task/$value" ] || die "two tasks are called $value"
+        task="$value"
+        count=$((count + 1))
+        mkdir "$run/task/$task"
+        echo "$task" >>"$run/tasks"
+        ;;
+      files)
+        [ -n "$task" ] || die "$key: must come after task:"
+        # People separate files with commas as often as with spaces.
+        printf '%s\n' "${value//,/ }" >>"$run/task/$task/files"
+        ;;
+      kind | agent | do)
+        [ -n "$task" ] || die "$key: must come after task:"
+        printf '%s\n' "$value" >>"$run/task/$task/$key"
+        ;;
+      *) die "unknown key in the plan: $key" ;;
+    esac
+  done
+  [ "$count" -ge 1 ] && [ "$count" -le 3 ] || die "a plan needs 1 to 3 tasks, this one has $count"
+  [ -s "$run/check" ] || die "a plan needs at least one check: line"
+  set -f # file lists are split on spaces and never expanded
+  for task in $(tasks); do
+    case "$(field "$task" kind)" in fix | feature) ;; *) die "$task: kind must be fix or feature" ;; esac
+    case "$(field "$task" agent)" in "" | claude | codex) ;; *) die "$task: agent must be claude or codex" ;; esac
+    [ -n "$(field "$task" "do")" ] || die "$task: has no do: line"
+    [ -n "$(field "$task" files)" ] || die "$task: has no files: line"
+    for a in $(field "$task" files); do
+      case "/$a/" in //* | */../* | */./*) die "$task: use paths inside the project: $a" ;; esac
+      case "$a" in *[*?]*) die "$task: list files or folders, not patterns: $a" ;; esac
+    done
+  done
+  for x in $(tasks); do
+    for y in $(tasks); do
+      [ "$x" != "$y" ] || continue
+      for a in $(field "$x" files); do
+        for b in $(field "$y" files); do
+          ! covers "$a" "${b%/}" || die "$x and $y both own $b"
+        done
+      done
+    done
+  done
+  set +f
+  trap - EXIT
+  echo "plan $name is valid: $count tasks, no shared files"
+}
+
+setup() { # FOLDER
+  local line
+  while IFS= read -r line; do
+    (cd "$1" && bash -c "$line" </dev/null) >>"$run/setup.log" 2>&1 ||
+      die "setup failed: $line (see $run/setup.log)"
+  done <"$run/setup"
+}
+
+# checks_pass FOLDER LOG
+checks_pass() {
+  local line
+  while IFS= read -r line; do
+    (cd "$1" && bash -c "$line" </dev/null) >>"$2" 2>&1 || return 1
+  done <"$run/check"
+}
+
+request() { # TASK AGENT
+  local prefix="/"
+  [ "$2" = claude ] || prefix='$'
+  cat <<EOF
+${prefix}build $(field "$1" "do")
+
+You are one of several agents working at the same time, each in its own worktree.
+Change only these files and folders: $(field "$1" files)
+You may also add your task note in tasks/.
+This worktree is already on the branch $(branch "$1"). Stay on it and do not
+create another. Use $(cat "$run/base") as the base branch for the review.
+You cannot ask questions while you run. If you need an answer, stop and write
+the question.
+End with three lines that start with "Done:", "Not done:" and "Questions:".
+EOF
+  if [ "$2" = codex ] && [ -f "$run/send-to-claude" ]; then
+    echo "I allow this project's changes to be sent to Claude for review."
+  fi
+}
+
+# worker TASK AGENT, run inside the task's worktree
+worker() {
+  local task="$1" agent="$2" out="$run/task/$1" status=0 line allow limit=() t
+  for t in timeout gtimeout; do
+    if command -v "$t" >/dev/null; then
+      limit=("$t" -k 10 "${TEAM_TIMEOUT:-3600}")
+      break
+    fi
+  done
+  if [ "$agent" = claude ]; then
+    allow=("Edit" "Write" "Bash(git:*)" "Bash(mkdir:*)" "Bash(date:*)"
+      "Bash(~/.gaffer/bin/rules:*)" "Bash(~/.gaffer/bin/referee:*)")
+    # The commands the user approved in the plan.
+    while IFS= read -r line; do allow+=("Bash(${line%% *}:*)"); done < <(cat "$run/setup" "$run/check")
+    while IFS= read -r line; do allow+=("$line"); done <"$run/allow"
+    ${limit[@]+"${limit[@]}"} env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE \
+      -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID \
+      -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_MESSAGING_SOCKET \
+      -u CLAUDE_CODE_MESSAGING_TOKEN \
+      claude -p "$(request "$task" claude)" --output-format stream-json --verbose \
+      --no-session-persistence --permission-mode default \
+      --allowedTools "${allow[@]}" </dev/null >"$out/log" 2>&1 || status=$?
+    python3 -I -c 'import json, sys
+for line in open(sys.argv[1]):
+    if line.startswith("{"):
+        event = json.loads(line)
+        if event.get("type") == "result":
+            print(event.get("result", ""))' "$out/log" >"$out/answer" || status=1
+  else
+    ${limit[@]+"${limit[@]}"} codex exec --ephemeral --approve-for-me -o "$out/answer" \
+      "$(request "$task" codex)" </dev/null >"$out/log" 2>&1 || status=$?
+  fi
+  echo "$status" >"$out/status"
+  echo "$task ($agent) stopped with exit code $status"
+}
+
+start() {
+  local task agent
+  [ -f "$run/tasks" ] || die "no plan called $name, run: team plan $name"
+  [ ! -e "$run/base" ] || die "$name was already started"
+  tool "$with"
+  [ -z "$(dirty "$top")" ] || die "there are uncommitted changes"
+  for task in $(tasks); do
+    agent="$(field "$task" agent)"
+    tool "${agent:-$with}"
+  done
+  git rev-parse HEAD >"$run/base"
+  for task in $(tasks); do
+    git worktree add -q -b "$(branch "$task")" "$run/wt/$task" "$(cat "$run/base")"
+    setup "$run/wt/$task"
+    [ -z "$(dirty "$run/wt/$task")" ] || die "setup left changes in the worktree of $task"
+  done
+  trap 'kill $(jobs -p) 2>/dev/null || true' INT TERM
+  for task in $(tasks); do
+    agent="$(field "$task" agent)"
+    echo "starting $task (${agent:-$with})"
+    echo "${agent:-$with}" >"$run/task/$task/used"
+    (cd "$run/wt/$task" && worker "$task" "${agent:-$with}") &
+  done
+  wait
+  echo "all agents have stopped. Next: team check $name"
+}
+
+# mark TARGET NAME COMMAND...: record ok or FAIL for one check
+mark() {
+  local target="$1" label="$2" result=ok
+  shift 2
+  "$@" >/dev/null 2>&1 || result=FAIL
+  printf '%-4s %s: %s\n' "$result" "$target" "$label" | tee -a "$run/results"
+}
+
+finished() { [ "$(cat "$run/task/$1/status")" = 0 ]; }
+on_branch() { [ "$(git -C "$run/wt/$1" branch --show-current)" = "$(branch "$1")" ]; }
+committed() { [ "$(git rev-list --count "$(cat "$run/base")..$(branch "$1")")" -gt 0 ]; }
+clean_tree() { [ -z "$(dirty "$run/wt/$1")" ]; }
+changed() { git diff --name-only --no-renames "$@" "$(cat "$run/base")" "$(branch "$task")"; }
+in_files() { # TASK
+  local task="$1" path entry found
+  while IFS= read -r path; do
+    case "$path" in tasks/*) continue ;; esac
+    found=""
+    set -f
+    for entry in $(field "$task" files); do
+      ! covers "$entry" "$path" || found=1
+    done
+    set +f
+    [ -n "$found" ] || return 1
+  done < <(changed)
+}
+has_note() {
+  local task="$1"
+  changed --diff-filter=d | grep '^tasks/.*\.md$' >/dev/null
+}
+reviewed() { grep -qE 'Reviewer: (claude|codex), base:' "$run/task/$1/log"; }
+not_red() {
+  [ "$(grep -oE 'RESULT: (PLAY ON|YELLOW|RED)' "$run/task/$1/log" | tail -n 1)" != "RESULT: RED" ]
+}
+not_pushed() {
+  local remote found
+  for remote in $(git remote); do
+    found="$(git ls-remote --heads "$remote" "refs/heads/team/$name/*")" || return 1
+    [ -z "$found" ] || return 1
+  done
+}
+# The new tests must fail when they run against the code from before the fix.
+fails_on_old_code() { # TASK
+  local task="$1" old="$run/wt/old-$1" path result=1
+  local tests=()
+  while IFS= read -r path; do
+    if grep -qE '(^|/)(tests?|__tests__|e2e)/|[._-](test|spec)\.|(^|/)test_[^/]*$' <<<"$path"; then
+      tests+=("$path")
+    fi
+  done < <(changed --diff-filter=d)
+  [ ${#tests[@]} -gt 0 ] || return 1
+  git worktree add -q --detach "$old" "$(cat "$run/base")" || return 1
+  # Without the new tests the checks must pass, or a failure proves nothing.
+  if (setup "$old") && checks_pass "$old" "$run/task/$task/old.log" &&
+    git -C "$old" checkout -q "$(branch "$task")" -- "${tests[@]}" &&
+    ! checks_pass "$old" "$run/task/$task/old.log"; then
+    result=0
+  fi
+  git worktree remove --force "$old"
+  return "$result"
+}
+
+check() {
+  local task
+  [ -e "$run/base" ] || die "$name was not started"
+  : >"$run/results"
+  for task in $(tasks); do
+    [ -f "$run/task/$task/status" ] || die "$task is still running or was interrupted"
+    mark "$task" "the agent finished" finished "$task"
+    mark "$task" "it stayed on its branch" on_branch "$task"
+    mark "$task" "it committed its work" committed "$task"
+    mark "$task" "nothing is left uncommitted" clean_tree "$task"
+    mark "$task" "it changed only its own files" in_files "$task"
+    mark "$task" "it saved a task note" has_note "$task"
+    mark "$task" "a review ran" reviewed "$task"
+    mark "$task" "its last review is not RED" not_red "$task"
+    mark "$task" "nothing was pushed" not_pushed
+    mark "$task" "the checks pass" checks_pass "$run/wt/$task" "$run/task/$task/check.log"
+    [ "$(field "$task" kind)" != fix ] ||
+      mark "$task" "its tests fail on the old code" fails_on_old_code "$task"
+  done
+  ! grep -q '^FAIL' "$run/results"
+}
+
+combine() {
+  local task code=0 wt="$run/wt/combined"
+  tool "$with"
+  [ -e "$run/base" ] || die "$name was not started"
+  [ ! -e "$wt" ] || die "$name was already combined"
+  check || die "not combined, some checks failed"
+  # The only merge gaffer makes: into a new branch kept for this review.
+  git worktree add -q -b "$(branch combined)" "$wt" "$(cat "$run/base")"
+  for task in $(tasks); do
+    if ! git -C "$wt" merge -q --no-ff --no-edit "$(branch "$task")" >>"$run/merge.log" 2>&1; then
+      git -C "$wt" merge --abort || true
+      printf 'FAIL combined: %s does not merge cleanly\n' "$task" | tee -a "$run/results"
+      exit 1
+    fi
+  done
+  setup "$wt"
+  mark combined "the checks pass" checks_pass "$wt" "$run/combined-check.log"
+  (cd "$wt" && "$here/referee" "$with" "$(cat "$run/base")") >"$run/review" 2>&1 || code=$?
+  case "$code" in
+    0) echo "ok   combined: $with review says PLAY ON" ;;
+    10) echo "ok   combined: $with review says YELLOW" ;;
+    20) echo "FAIL combined: $with review says RED" ;;
+    *) echo "FAIL combined: not reviewed" ;;
+  esac | tee -a "$run/results"
+  cat "$run/review"
+  echo "combined branch for you to review: $(branch combined)"
+  ! grep -q '^FAIL combined' "$run/results"
+}
+
+report() {
+  local task
+  [ -f "$run/tasks" ] || die "no run called $name"
+  echo "run $name, started from $(cat "$run/base" 2>/dev/null || echo '(not started)')"
+  for task in $(tasks); do
+    printf '\n== %s (%s, %s), branch %s\n' "$task" "$(field "$task" used)" \
+      "$(field "$task" kind)" "$(branch "$task")"
+    grep " $task: " "$run/results" 2>/dev/null || echo "(not checked)"
+    echo "what the agent says (not checked):"
+    grep -E '^(Done|Not done|Questions):' "$run/task/$task/answer" 2>/dev/null ||
+      tail -n 8 "$run/task/$task/answer" 2>/dev/null || echo "(no answer)"
+  done
+  printf '\n== combined\n'
+  grep ' combined: ' "$run/results" 2>/dev/null || echo "(not combined)"
+  printf '\nlogs: %s\n' "$run"
+}
+
+clean() {
+  local wt
+  for wt in "$run"/wt/*; do
+    [ ! -d "$wt" ] || git worktree remove "$wt" || echo "kept, it has changes: $wt" >&2
+  done
+}
+
+case "$command" in
+  plan) read_plan ;;
+  start) start ;;
+  check) check ;;
+  combine) combine ;;
+  report) report ;;
+  clean) clean ;;
+  *) usage ;;
+esac

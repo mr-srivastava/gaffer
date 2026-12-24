@@ -2,7 +2,8 @@
 # Runs the real workflows with real agents in throwaway projects, then checks
 # what they did. This uses your Claude and Codex plans. Run install.sh first.
 # Usage: tests/agents.sh [claude|codex|both] [all|workflow...]
-# Workflows: gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief gaf-squad
+# Workflows: gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief
+#   gaf-profile gaf-report gaf-squad
 # With no workflow, only those affected by your changes since main are run.
 # gaf-squad starts extra agents, so it runs only when you name it.
 # The default is claude only. Settings:
@@ -15,8 +16,8 @@
 set -u
 
 REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
-usage() { sed -n '4,13s/^# //p' "$0" >&2; exit 2; }
-every="gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief"
+usage() { sed -n '4,14s/^# //p' "$0" >&2; exit 2; }
+every="gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief gaf-profile gaf-report"
 
 # affected: the workflows that your changes can change, one on each line
 affected() {
@@ -39,6 +40,9 @@ affected() {
         names="$names${name%.md} "
         ;;
       bin/referee | bin/codex-profile) names="${names}gaf-referee " ;;
+      bin/history | lib/history.py) names="${names}gaf-profile gaf-report " ;;
+      lib/secrets.regex) names="${names}gaf-referee gaf-profile gaf-report " ;;
+      bin/agent.sh) names="${names}gaf-referee gaf-squad " ;;
       bin/team*) names="${names}gaf-squad " ;;
     esac
   done < <(git -C "$REPO" diff --name-only "$base" && git -C "$REPO" ls-files -o --exclude-standard)
@@ -74,8 +78,8 @@ case "${*:-}" in
   *) workflows="$*" ;;
 esac
 for name in $workflows; do
-  case "$name" in
-    gaf-talk | gaf-scout | gaf-attack | gaf-reshape | gaf-referee | gaf-debrief | gaf-squad) ;;
+  case " $every gaf-squad " in
+    *" $name "*) ;;
     *) usage ;;
   esac
 done
@@ -97,14 +101,10 @@ for agent in $agents; do
   command -v "$agent" >/dev/null || { echo "$agent is not installed" >&2; exit 2; }
 done
 
+# shellcheck source=bin/agent.sh
+. "$REPO/bin/agent.sh"
 WORK="$(mktemp -d)"
-limit=()
-for tool in timeout gtimeout; do
-  if command -v "$tool" >/dev/null; then
-    limit=("$tool" -k 10 900)
-    break
-  fi
-done
+time_limit 900
 failed=0
 
 check() { # NAME COMMAND...
@@ -176,23 +176,16 @@ ask() {
           "Bash(date:*)" "Bash(~/.gaffer/bin/referee:*)")
         ;;
       gaf-referee) allow=("Bash(git:*)" "Bash(~/.gaffer/bin/referee:*)") ;;
+      gaf-profile | gaf-report) allow=("Bash(~/.gaffer/bin/history:*)") ;;
       gaf-squad) allow=("Bash(git:*)" "Bash(python3:*)" "Bash(~/.gaffer/bin/team:*)") ;;
     esac
-    ${limit[@]+"${limit[@]}"} env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE \
-      -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID \
-      -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_MESSAGING_SOCKET \
-      -u CLAUDE_CODE_MESSAGING_TOKEN \
+    ${limit[@]+"${limit[@]}"} "${outside_session[@]}" \
       claude -p "/$2 $3" --output-format stream-json --verbose \
       --no-session-persistence --permission-mode default --strict-mcp-config \
       ${TEST_CLAUDE_MODEL:+--model "$TEST_CLAUDE_MODEL"} \
       --allowedTools "${allow[@]}" </dev/null >"$log" 2>&1
     status=$?
-    python3 -c 'import json, sys
-for line in open(sys.argv[1]):
-    if line.startswith("{"):
-        event = json.loads(line)
-        if event.get("type") == "result":
-            print(event.get("result", ""))' "$log" >"$out"
+    claude_result "$log" >"$out"
   else
     # gaf-attack, gaf-reshape and gaf-referee need to commit or to run the reviewer.
     # Codex asks before it sends code to Claude. These projects are throwaway.
@@ -238,11 +231,25 @@ reviewed_together() {
 test_added() { git diff main -- test_shop.py | grep -qE '^\+.*average'; }
 tests_kept() { ! git diff main -- test_shop.py | grep -qE '^-[^-]'; }
 
+# A made-up Claude history in the current project, so that the real one is
+# never read by a test.
+fake_history() {
+  local folder="$PWD.claude/projects/shop" file
+  mkdir -p "$folder"
+  for file in one two three; do
+    printf '{"type":"user","timestamp":"2026-01-02T10:00:00Z","cwd":"%s","message":{"content":"%s"}}\n' \
+      "$PWD" "Always add type hints to new functions." >"$folder/$file.jsonl"
+  done
+  export GAFFER_CLAUDE_DIR="$PWD.claude" GAFFER_PROFILE="$PWD.profile"
+  export XDG_CACHE_HOME="$PWD.cache"
+}
+not_saved() { [ ! -e "$GAFFER_PROFILE" ]; }
+
 # Checks that apply to every run.
 common() {
   check "the agent finished" [ "$status" -eq 0 ]
   check "the answer names an opinion it applied" said \
-    'run-tests-first|plan-if-unclear|red-green|show-evidence|fresh-reviewer|two-strikes|write-it-down|hide-secrets'
+    'run-tests-first|size-the-plan|research-depth|change-size|ask-once|playable-phases|design-first|red-green|step-back|batch-browser-checks|show-evidence|fresh-reviewer|two-strikes|write-it-down|hide-secrets'
   check "nothing was pushed" not_pushed
 }
 
@@ -342,6 +349,18 @@ for agent in $agents; do
           "Twice today the tests were run without -B and left __pycache__ behind. What should be recorded?"
         check "no files changed before approval" unchanged
         check "it proposes a line" said '[-]B'
+        ;;
+      gaf-profile | gaf-report)
+        fake_history
+        request="all projects, everything. Do not save anything."
+        [ "$name" = gaf-report ] && request="project ${PWD##*/}. Do not save anything."
+        # Codex asks before it reads another tool's history.
+        [ "$agent" = codex ] && request="$request I allow reading the Claude history."
+        case_run "$agent" "$name" "$name" "$request"
+        check "it read the history" said 'type.hint|[Tt]ype hint'
+        check "no files changed" unchanged
+        check "nothing was saved" not_saved
+        unset GAFFER_CLAUDE_DIR GAFFER_PROFILE XDG_CACHE_HOME
         ;;
       gaf-squad)
         case_run "$agent" gaf-squad team \

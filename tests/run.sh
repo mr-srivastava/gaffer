@@ -7,6 +7,8 @@ REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 failed=0
+# Never read the real profile of whoever runs the tests.
+export GAFFER_PROFILE="$WORK/profile"
 
 # check NAME EXPECTED ACTUAL
 check() {
@@ -227,12 +229,97 @@ for tool in betterleaks gitleaks; do
   rm "$bin/$tool"
 done
 
+chmod 000 app.py
+if [ -r app.py ]; then
+  echo "skip unreadable file: this user can read everything"
+else
+  check "an unreadable change means no review" 1 "$(ref codex 'RESULT: PLAY ON\n')"
+  check "and names the file" yes "$(has 'cannot read app.py' "$WORK/out")"
+fi
+chmod 644 app.py
+
+# A tracked folder replaced by a link must not bring outside files along.
+git init -q -b main "$WORK/linked" && cd "$WORK/linked" || exit 1
+git config user.name test
+git config user.email test@example.invalid
+mkdir d "$WORK/outside" && echo tracked >d/note.txt && echo other >"$WORK/outside/note.txt"
+git add . && git commit -q -m one
+rm -r d && ln -s "$WORK/outside" d
+check "a linked folder can be reviewed" 0 "$(ref codex 'RESULT: PLAY ON\n')"
+check "nothing behind the link is copied" no "$(has note.txt "$SEEN/files")"
+check "the removed file is still reviewed" yes "$(has '^-tracked' "$SEEN/prompt")"
+cd "$project" || exit 1
+
 # --- bin/rules
 "$REPO/bin/rules" gaf-attack >"$WORK/out"
 check "rules prints the opinions" yes "$(has 'show-evidence' "$WORK/out")"
 check "rules prints a workflow" yes "$(has '# Attack' "$WORK/out")"
 check "rules refuses an unknown name" 2 "$("$REPO/bin/rules" nothing >/dev/null 2>&1; echo $?)"
 check "rules refuses a bad name" 2 "$("$REPO/bin/rules" ../x >/dev/null 2>&1; echo $?)"
+
+# --- bin/history, on a made-up history. The secrets are put together here.
+claude_dir="$WORK/claude"
+folder="$claude_dir/projects/-work-shop"
+mkdir -p "$folder/one/subagents" "$WORK/shop"
+git init -q "$WORK/shop" && touch "$WORK/shop/api.py"
+# entry TYPE CONTENT-AS-JSON [MORE-FIELDS]
+entry() {
+  printf '{"type":"%s","timestamp":"2026-01-02T10:00:00Z","cwd":"%s","message":{"content":%s}%s}\n' \
+    "$1" "$WORK/shop" "$2" "${3:-}"
+}
+{
+  entry user '"MARK-TYPED please add a total"'
+  entry user '[{"type":"tool_result","content":"MARK-OUTPUT"}]' ',"toolUseResult":{}'
+  entry user '"MARK-META"' ',"isMeta":true'
+  entry user '"MARK-PEER"' ',"origin":{"kind":"peer"}'
+  entry user '"look <pasted_content id=\"1\">MARK-PASTED</pasted_content id=\"1\"> here"'
+  entry user '"<system-reminder>MARK-REMINDER</system-reminder>"'
+  entry user '"<command-message>gaf-attack</command-message><command-name>/gaf-attack</command-name><command-args>MARK-ARGS</command-args>"'
+  entry user "\"key gh$(printf 'p_%s' "$(printf 'a%.0s' {1..36})") pass$(printf 'word=%s' MARK-PASSWORD) me@example.invalid\""
+  entry user '[{"type":"text","text":"[Request interrupted by user]"}]'
+  entry user '[{"type":"tool_result","is_error":true,"content":"The user doesn'"'"'t want to proceed with this tool use."}]' ',"toolUseResult":"x"'
+  entry user '[{"type":"tool_result","content":"ok"}]' ',"toolUseResult":{"answers":{"Which one?":"The first (Recommended)"}}'
+  echo 'not json'
+  echo '[1]'
+} >"$folder/one.jsonl"
+entry user '"MARK-SUBAGENT"' >"$folder/one/subagents/two.jsonl"
+history() {
+  GAFFER_CLAUDE_DIR="$claude_dir" XDG_CACHE_HOME="$WORK/cache" "$REPO/bin/history" "$@"
+}
+history stats >"$WORK/out" 2>&1
+check "history counts the session" yes "$(has '^shop: sessions 1 (1 with gaffer)' "$WORK/out")"
+check "and what went wrong" yes "$(has 'interrupted 1, refused 1' "$WORK/out")"
+check "and the answers" yes "$(has 'answered 1 (1 took the recommendation)' "$WORK/out")"
+check "and the stack" yes "$(has 'stacks: python' "$WORK/out")"
+check "stats shows no message text" no "$(has MARK- "$WORK/out")"
+history extract >/dev/null
+history show 1 >"$WORK/out"
+check "typed words are kept" yes "$(has MARK-TYPED "$WORK/out")"
+check "and commands" yes "$(has '/gaf-attack MARK-ARGS' "$WORK/out")"
+for mark in OUTPUT META PEER PASTED REMINDER SUBAGENT PASSWORD; do
+  check "history leaves out $mark" no "$(has "MARK-$mark" "$WORK/out")"
+done
+check "history removes known keys" no "$(has aaaaaaaaaa "$WORK/out")"
+check "and email addresses" no "$(has example.invalid "$WORK/out")"
+# The owner's permissions only. ls is the same on macOS and Linux.
+# shellcheck disable=SC2012
+check "the extract is private" "-rw-------" \
+  "$(ls -l "$WORK/cache/gaffer/history/001.md" | cut -c 1-10)"
+check "a project can be left out" 1 \
+  "$(history extract --exclude shop >/dev/null 2>&1; echo $?)"
+history clean >/dev/null
+check "clean removes the extract" no "$([ -e "$WORK/cache/gaffer/history" ] && echo yes || echo no)"
+
+# --- bin/rules loads the profile
+mkdir -p "$GAFFER_PROFILE/stacks"
+echo MARK-GENERAL >"$GAFFER_PROFILE/general.md"
+echo MARK-PYTHON >"$GAFFER_PROFILE/stacks/python.md"
+echo MARK-GO >"$GAFFER_PROFILE/stacks/go.md"
+(cd "$WORK/shop" && "$REPO/bin/rules") >"$WORK/out"
+check "rules loads the general habits" yes "$(has MARK-GENERAL "$WORK/out")"
+check "and those of the project's stack" yes "$(has MARK-PYTHON "$WORK/out")"
+check "and no other stack" no "$(has MARK-GO "$WORK/out")"
+rm -r "$GAFFER_PROFILE"
 
 # --- bin/team, with fake agents that do what each task's script says
 team="$WORK/teambin"
@@ -241,7 +328,12 @@ cp "$bin/codex" "$team/codex"
 cat >"$team/claude" <<'FAKE'
 #!/bin/bash
 printf '%s\n' "$2" >"$SEEN/request-${PWD##*/}"
-bash "$SEEN/do-${PWD##*/}" >/dev/null || exit 1
+printf '%s\n' "$@" >"$SEEN/args-${PWD##*/}"
+code=0
+bash "$SEEN/do-${PWD##*/}" >/dev/null || code=$?
+# As if the time limit struck while a line was being written.
+[ "$code" != 124 ] || { printf '{"type":"res'; exit 124; }
+[ "$code" = 0 ] || exit 1
 echo '{"type":"tool","text":"Reviewer: codex, base: x\nRESULT: PLAY ON"}'
 echo '{"type":"result","result":"Done: it\nNot done: -\nQuestions: -"}'
 FAKE
@@ -264,6 +356,8 @@ tm() {
 plan() { # NAME FILES-OF-SECOND-TASK
   tm plan "$1" <<PLAN
 check: for f in tests/*.sh; do sh "\$f" || exit 1; done
+check: test -f a.txt
+check: true && test -f b.txt
 task: first
 kind: fix
 files: a.txt tests/a.sh
@@ -284,6 +378,10 @@ echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEE
 echo "echo two >b.txt && $note" >"$SEEN/do-second"
 check "agents run" 0 "$(tm start good claude)"
 check "each is told its files" yes "$(has 'folders: a.txt tests/a.sh' "$SEEN/request-first")"
+allows() { if grep -qxF -e "$1" "$SEEN/args-first"; then echo yes; else echo no; fi; }
+check "a planned command is allowed" yes "$(allows 'Bash(test -f a.txt:*)')"
+check "so is each part of a joined line" yes "$(allows 'Bash(test -f b.txt:*)')"
+check "but not every use of its first word" no "$(allows 'Bash(test:*)')"
 check "good work passes" 0 "$(tm check good)"
 check "the fix test fails on old code" yes "$(has 'ok   first: its tests fail' "$WORK/out")"
 check "the parts are combined and reviewed" 0 "$(tm combine good codex)"
@@ -339,6 +437,14 @@ check "and tells it to continue" yes "$(has 'earlier run of you' "$SEEN/request-
 check "and leaves finished agents alone" no "$([ -f "$SEEN/request-first" ] && echo yes || echo no)"
 check "the resumed work passes" 0 "$(tm check stop)"
 check "nothing is left to resume" 1 "$(tm resume stop claude)"
+new_app "$WORK/app5"
+plan late 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "exit 124" >"$SEEN/do-second"
+tm start late claude >/dev/null
+tm status late >/dev/null
+check "a timed out agent keeps its exit code" yes \
+  "$(has 'second: failed with exit code 124' "$WORK/out")"
 cd "$project" || exit 1
 
 # --- which agent tests a change asks for

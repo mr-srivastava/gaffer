@@ -11,6 +11,12 @@ A rule is written once. Skills load it, they do not repeat it.
 | Shared by some workflows | `parts/<name>.md` |
 | One workflow only | `set-pieces/gaf-<name>/SKILL.md` |
 
+An opinion is a way of working that someone else could reasonably want
+different, such as when to ask. Users override it by name in
+`tactical-tweaks.md`. What gaffer needs in order to work, such as where the plan
+is kept, or must hold for everyone, such as asking before deleting data, goes in
+a part or a skill.
+
 A skill loads what it needs with `bin/rules`, which prints the shared rules,
 the opinions, your tweaks, the project's `AGENTS.md`, and then each name you
 pass: a part or another workflow.
@@ -37,6 +43,9 @@ pass: a part or another workflow.
 | `doctor.sh` | Reports broken links and missing tools, changes nothing |
 | `uninstall.sh` | Removes gaffer's links |
 | `bin/links.sh` | The list of links, shared by the scripts above |
+| `bin/history` | Reads Claude Code history, with `lib/history.py` |
+| `lib/secrets.regex` | Key formats, shared by the referee and history |
+| `bin/agent.sh` | How another agent is run, shared by the referee, squad and agent tests |
 | `bin/team` | Runs a squad: the command line and what its files share |
 | `bin/team-plan.sh` | Reads and validates a plan |
 | `bin/team-run.sh` | Starts, resumes, watches and cleans up agents |

@@ -44,16 +44,24 @@ covers() {
   return 1
 }
 
+# run_lines FOLDER FILE LOG: runs each line of FILE in FOLDER, and stops at the
+# first that fails, leaving it in failed_line
+run_lines() {
+  while IFS= read -r failed_line; do
+    (cd "$1" && bash -c "$failed_line" </dev/null) >>"$3" 2>&1 || return 1
+  done <"$2"
+}
+
 setup() { # FOLDER
-  local line
-  while IFS= read -r line; do
-    (cd "$1" && bash -c "$line" </dev/null) >>"$run/setup.log" 2>&1 ||
-      die "setup failed: $line (see $run/setup.log)"
-  done <"$run/setup"
+  local failed_line
+  run_lines "$1" "$run/setup" "$run/setup.log" ||
+    die "setup failed: $failed_line (see $run/setup.log)"
 }
 
 finished() { [ "$(cat "$run/task/$1/status")" = 0 ]; }
 
+# shellcheck source=bin/agent.sh
+. "$here/agent.sh"
 # shellcheck source=bin/team-plan.sh
 . "$here/team-plan.sh"
 # shellcheck source=bin/team-run.sh

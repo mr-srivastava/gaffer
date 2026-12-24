@@ -35,8 +35,10 @@ Clone https://github.com/mr-srivastava/gaffer into ~/gaffer. Read install.sh,
 tell me what it will link, and run it after I agree.
 ```
 
-Then open a new session in any project and type `/gaf-talk` in Claude Code or
-`$gaf-talk` in Codex.
+Then open a new session in any project. If you have used Claude Code for a
+while, start with `/gaf-profile`: it reads your history and proposes a setup
+that fits how you work. [What it reads and saves](docs/profile.md). Otherwise
+type `/gaf-talk` in Claude Code or `$gaf-talk` in Codex.
 
 ## Why
 
@@ -58,6 +60,13 @@ opinion from the one that did not write the code.
 | `/gaf-referee [base]` | Reviews the current branch | No |
 | `/gaf-squad <large task>` | Splits it between up to 3 agents, checks each, reviews all together | On new branches |
 | `/gaf-debrief [focus]` | Proposes lessons from this session for `AGENTS.md` | Only the lines you approve |
+| `/gaf-profile` | Learns how you work from your Claude Code history | No, saves outside it |
+| `/gaf-report` | Says what got in your way in a session | No, saves outside it |
+
+For anything beyond a small change, `gaf-attack` writes a plan in `tasks/`
+first. It waits for your approval when the change is costly to undo, and splits
+large work into phases you can try, one for each session. To go on to the next
+phase, type `/gaf-attack continue <note>` in a new session.
 
 Codex uses `$` in place of `/`. Workflows run only when you call them. Add
 limits such as "Claude only", "Codex only" or "no tests".
@@ -139,7 +148,10 @@ first, write a failing test for a bug, show evidence, and so on.
    and override opinions by name.
 3. **Forked.** Fork the repo and rewrite them as your own.
 
-A project's `AGENTS.md` wins over both. Start one from
+Or let `/gaf-profile` write them for you from your history. It keeps them in
+`~/.config/gaffer`, and `tactical-tweaks.md` wins over them.
+
+A project's `AGENTS.md` wins over them all. Start one from
 [project-template/AGENTS.md](project-template/AGENTS.md). If a project already
 uses `CLAUDE.md`, add this line to it so Claude Code reads `AGENTS.md`:
 
@@ -156,7 +168,7 @@ You are the manager. The agents are your players.
 | Playing style | Default opinions | `playing-style.md` |
 | Tactical tweaks | Your overrides, not in git | `tactical-tweaks.md` |
 | Set pieces | Workflows | `set-pieces/` |
-| Talk, scout, attack, reshape, squad, debrief | Brainstorm, investigate, build, refactor, team, lessons learned | `set-pieces/gaf-*/` |
+| Talk, scout, attack, reshape, squad, debrief, report | Brainstorm, investigate, build, refactor, team, lessons learned, retrospective | `set-pieces/gaf-*/` |
 | Referee | The reviewing agent | `bin/referee` |
 | Team | Several agents working at once | `bin/team` |
 | Play on, yellow, red | No problems, worth fixing, must fix | |

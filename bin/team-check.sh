@@ -4,12 +4,7 @@
 # Sourced by bin/team. Works with bash 3.2.
 
 # checks_pass FOLDER LOG
-checks_pass() {
-  local line
-  while IFS= read -r line; do
-    (cd "$1" && bash -c "$line" </dev/null) >>"$2" 2>&1 || return 1
-  done <"$run/check"
-}
+checks_pass() { run_lines "$1" "$run/check" "$2"; }
 
 # mark TARGET NAME COMMAND...: record ok or FAIL for one check
 mark() {

@@ -14,6 +14,16 @@ show() {
 
 show "Rules for every workflow" "$home/set-pieces/shared-rules.md"
 show "playing-style.md" "$home/playing-style.md"
+
+# What gaf-profile learned about the user. It may hold nothing yet.
+profile="${GAFFER_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/gaffer}"
+printf '\nProfile folder: %s\n' "$profile"
+[ ! -f "$profile/general.md" ] || show "your general habits" "$profile/general.md"
+if [ -d "$profile/stacks" ] && command -v python3 >/dev/null; then
+  for stack in $("$home/bin/history" stacks "$project"); do
+    [ ! -f "$profile/stacks/$stack.md" ] || show "your $stack habits" "$profile/stacks/$stack.md"
+  done
+fi
 show "tactical-tweaks.md" "$home/tactical-tweaks.md"
 show "project AGENTS.md" "$project/AGENTS.md"
 

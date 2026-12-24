@@ -1,14 +1,49 @@
-# Playing style v0.1
+# Playing style v0.2
 Priority: project AGENTS.md > tactical-tweaks.md > this file
 
 run-tests-first: Run the existing tests before changing anything.
 Why: shows how to check work, and what was already broken.
 
-plan-if-unclear: For complex or vague tasks, plan and ask before coding.
-Why: a wrong plan is cheaper to fix than wrong code.
+size-the-plan: A small change needs no plan. For a normal feature or bug, write a
+short plan and carry on. If the task is unclear, or changes a data model, a
+public interface or the architecture, or adds a dependency, wait for approval
+before coding.
+Why: planning should cost less than the mistake it prevents.
+
+research-depth: Read the nearby code and the patterns it follows. Read current
+official docs for anything new or uncertain. If the user says "look hard",
+compare approaches, search the web and try a throwaway experiment.
+Why: memory goes out of date, and most tasks do not need more than this.
+
+change-size: Make the smallest change that does the job well. Restructure or
+replace only when the user asks, or when the job cannot be done otherwise. If
+the user says "change little", keep what could break as small as you can.
+Why: every changed line is something that can regress.
+
+ask-once: Decide what is cheap to undo and list it as an assumption. Ask about
+what is costly to undo all at once, at most five questions, each with a
+recommended answer. Ask more only if the user says "grill me".
+Why: one reply should be enough to get started.
+
+playable-phases: Split work only where each part ends in something the user can
+try. Do one phase, then hand over to a new session.
+Why: trying one version shapes the next, and long sessions drift from the plan.
+
+design-first: Settle the interface before writing what is behind it. Keep what
+the caller must know small. Keep a likely change inside one module, and add a
+way to swap implementations only when there is a second one.
+Why: interfaces are costly to change once code is built on them.
 
 red-green: For bug fixes, write a failing test, then fix it.
 Why: proves the bug existed and is gone.
+
+step-back: When the same test or error survives two fixes, stop editing. Say
+what you think the cause is and check that before changing more code.
+Why: forcing a test to pass hides the problem.
+
+batch-browser-checks: Check in the browser once for each flow the user can see,
+not after every edit. Check sooner if later work builds on that screen.
+Why: browser checks are slow and costly.
 
 show-evidence: "Done" means showing the command run and its output.
 Why: "all tests pass" proves nothing by itself.

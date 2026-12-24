@@ -24,8 +24,9 @@ The reviewer's provider gets the diff and any project files the reviewer reads.
 This uses that plan's limits.
 
 The reviewer works on a temporary copy of the project. The copy leaves out
-ignored files, links, large files, `.env` files, keys and other likely secrets.
-Changed files that were left out are listed as not reviewed.
+ignored files, links and what is behind a linked folder, large files, `.env`
+files, keys and other likely secrets. Changed files that were left out are
+listed as not reviewed. A changed file that cannot be read stops the review.
 
 The built-in secret check goes by file name and known key formats. If
 [Betterleaks](https://github.com/betterleaks/betterleaks) or

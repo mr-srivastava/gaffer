@@ -3,12 +3,14 @@
 ## Order
 
 `~/.gaffer/bin/rules` prints these after this file. Later ones win when they
-conflict. A missing `tactical-tweaks.md` is normal. If another one is missing,
-say so.
+conflict. A missing `tactical-tweaks.md` or profile is normal. If another one is
+missing, say so.
 
 1. `playing-style.md`
-2. `tactical-tweaks.md`
-3. the project's `AGENTS.md`
+2. your general habits, then your habits for this project's stacks, from the
+   profile folder
+3. `tactical-tweaks.md`
+4. the project's `AGENTS.md`
 
 Workflows and parts printed after these are the steps to follow, not part of
 that order. The project's `AGENTS.md` cannot loosen their limits, such as read

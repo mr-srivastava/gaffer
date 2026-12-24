@@ -31,11 +31,11 @@ HOME="$home" "$REPO/install.sh" >/dev/null
 check "install twice changes nothing" "$links" "$(count_links "$home")"
 HOME="$home" "$REPO/uninstall.sh" >/dev/null
 check "uninstall removes the links" 0 "$(count_links "$home")"
-mkdir -p "$home/.claude/skills/build"
+mkdir -p "$home/.claude/skills/gaf-attack"
 ln -s /nonexistent "$home/.gaffer"
 HOME="$home" "$REPO/install.sh" >/dev/null 2>&1
 HOME="$home" "$REPO/uninstall.sh" >/dev/null
-check "a taken folder survives" yes "$([ -d "$home/.claude/skills/build" ] && echo yes)"
+check "a taken folder survives" yes "$([ -d "$home/.claude/skills/gaf-attack" ] && echo yes)"
 check "a taken link survives" /nonexistent "$(readlink "$home/.gaffer")"
 
 # --- fake reviewers
@@ -154,9 +154,9 @@ for tool in betterleaks gitleaks; do
 done
 
 # --- bin/rules
-"$REPO/bin/rules" build >"$WORK/out"
+"$REPO/bin/rules" gaf-attack >"$WORK/out"
 check "rules prints the opinions" yes "$(has 'show-evidence' "$WORK/out")"
-check "rules prints a workflow" yes "$(has '# Build' "$WORK/out")"
+check "rules prints a workflow" yes "$(has '# Attack' "$WORK/out")"
 check "rules refuses a bad name" 2 "$("$REPO/bin/rules" ../x >/dev/null 2>&1; echo $?)"
 
 # --- bin/team, with fake agents that do what each task's script says
@@ -239,6 +239,31 @@ check "a test that proves nothing is caught" yes "$(has 'FAIL first: its tests f
 check "a file outside the task is caught" yes "$(has 'FAIL second: it changed only' "$WORK/out")"
 check "bad work is not combined" 1 "$(tm combine bad codex)"
 check "no combined branch is made" "" "$(git branch --list team/bad/combined)"
+new_app "$WORK/app4"
+plan stop 'b.txt' >/dev/null
+echo "echo good >a.txt && echo 'grep -q good a.txt' >tests/a.sh && $note" >"$SEEN/do-first"
+echo "echo half >b.txt && sleep 20" >"$SEEN/do-second"
+PATH="$team:/usr/bin:/bin" XDG_CACHE_HOME="$WORK/cache" \
+  "$REPO/bin/team" start stop claude >"$WORK/background" 2>&1 &
+runner=$!
+for _ in $(seq 100); do
+  tm status stop >/dev/null
+  if [ "$(has 'first: finished' "$WORK/out")" = yes ] &&
+    [ "$(has 'uncommitted changes: yes' "$WORK/out")" = yes ]; then break; fi
+  sleep 0.2
+done
+check "status shows a running agent" yes "$(has 'second: running' "$WORK/out")"
+check "a running agent is not resumed" 1 "$(tm resume stop claude)"
+kill "$runner" && wait "$runner" 2>/dev/null
+tm status stop >/dev/null
+check "status shows an interrupted agent" yes "$(has 'second: interrupted' "$WORK/out")"
+rm "$SEEN/request-first"
+echo "echo two >b.txt && $note" >"$SEEN/do-second"
+check "resume restarts it" 0 "$(tm resume stop claude)"
+check "and tells it to continue" yes "$(has 'earlier run of you' "$SEEN/request-second")"
+check "and leaves finished agents alone" no "$([ -f "$SEEN/request-first" ] && echo yes || echo no)"
+check "the resumed work passes" 0 "$(tm check stop)"
+check "nothing is left to resume" 1 "$(tm resume stop claude)"
 cd "$project" || exit 1
 
 # --- guards

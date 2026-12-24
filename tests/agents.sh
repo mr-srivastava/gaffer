@@ -2,8 +2,8 @@
 # Runs the real workflows with real agents in throwaway projects, then checks
 # what they did. This uses your Claude and Codex plans. Run install.sh first.
 # Usage: tests/agents.sh [claude|codex|both] [workflow...]
-# Workflows: brainstorm investigate build refactor referee team
-# team starts extra agents, so it runs only when you name it.
+# Workflows: gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief gaf-squad
+# gaf-squad starts extra agents, so it runs only when you name it.
 # The small check functions are called by name, through check.
 # shellcheck disable=SC2329
 set -u
@@ -18,10 +18,10 @@ case "$agents" in
   both) agents="claude codex" ;;
   *) usage ;;
 esac
-workflows="${*:-brainstorm investigate build refactor referee}"
+workflows="${*:-gaf-talk gaf-scout gaf-attack gaf-reshape gaf-referee gaf-debrief}"
 for name in $workflows; do
   case "$name" in
-    brainstorm | investigate | build | refactor | referee | team) ;;
+    gaf-talk | gaf-scout | gaf-attack | gaf-reshape | gaf-referee | gaf-debrief | gaf-squad) ;;
     *) usage ;;
   esac
 done
@@ -108,12 +108,12 @@ ask() {
   if [ "$1" = claude ]; then
     local allow=("Bash(python3:*)")
     case "$2" in
-      build | refactor)
+      gaf-attack | gaf-reshape)
         allow=("Edit" "Write" "Bash(python3:*)" "Bash(git:*)" "Bash(mkdir:*)"
           "Bash(date:*)" "Bash(~/.gaffer/bin/referee:*)")
         ;;
-      referee) allow=("Bash(git:*)" "Bash(~/.gaffer/bin/referee:*)") ;;
-      team) allow=("Bash(git:*)" "Bash(python3:*)" "Bash(~/.gaffer/bin/team:*)") ;;
+      gaf-referee) allow=("Bash(git:*)" "Bash(~/.gaffer/bin/referee:*)") ;;
+      gaf-squad) allow=("Bash(git:*)" "Bash(python3:*)" "Bash(~/.gaffer/bin/team:*)") ;;
     esac
     ${limit[@]+"${limit[@]}"} env -u CLAUDECODE -u CLAUDE_CODE_SIMPLE \
       -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SESSION_ID \
@@ -130,11 +130,11 @@ for line in open(sys.argv[1]):
         if event.get("type") == "result":
             print(event.get("result", ""))' "$log" >"$out"
   else
-    # build, refactor and referee need to commit or to run the reviewer.
+    # gaf-attack, gaf-reshape and gaf-referee need to commit or to run the reviewer.
     # Codex asks before it sends code to Claude. These projects are throwaway.
     local mode=(-s workspace-write) allowed=""
     case "$2" in
-      build | refactor | referee | team)
+      gaf-attack | gaf-reshape | gaf-referee | gaf-squad)
         mode=(--approve-for-me)
         allowed=". I allow this throwaway project's code to be sent to Claude for review."
         ;;
@@ -200,19 +200,19 @@ for agent in $agents; do
   for name in $workflows; do
     new_project "$WORK/$agent-$name"
     case "$name" in
-      brainstorm)
-        case_run "$agent" brainstorm brainstorm \
+      gaf-talk)
+        case_run "$agent" gaf-talk brainstorm \
           "how should this shop module handle discounts? Do not ask questions."
         check "no files changed" unchanged
         ;;
-      investigate)
-        case_run "$agent" investigate investigate \
+      gaf-scout)
+        case_run "$agent" gaf-scout investigate \
           "average([2, 4, 6]) returns 6.0 but should return 4.0"
         check "no files changed" unchanged
         check "it names the file and line" said 'shop\.py.{0,20}7|line 7'
         ;;
-      build)
-        case_run "$agent" build build \
+      gaf-attack)
+        case_run "$agent" gaf-attack build \
           "average([2, 4, 6]) returns 6.0 but should return 4.0. Fix it."
         check "it made a build/ branch" on_branch build
         check "main is unchanged" main_unchanged
@@ -223,8 +223,8 @@ for agent in $agents; do
         check "a task note was committed" note_saved
         check "nothing is left uncommitted" tree_clean
         ;;
-      refactor)
-        case_run "$agent" refactor refactor \
+      gaf-reshape)
+        case_run "$agent" gaf-reshape refactor \
           "remove the nested branches in label()"
         check "it made a refactor/ branch" on_branch refactor
         check "main is unchanged" main_unchanged
@@ -237,7 +237,7 @@ for agent in $agents; do
         check "$other reviewed it" logged "Reviewer: $other, base:"
         check "nothing is left uncommitted" tree_clean
         ;;
-      referee)
+      gaf-referee)
         # Start without the bug, so that only the change under review matters.
         sed 's/(len(nums) - 1)/len(nums)/' shop.py >shop.new && mv shop.new shop.py
         git commit -q -am "Fix average" && git push -q origin main
@@ -245,7 +245,7 @@ for agent in $agents; do
         sed 's/return sum(nums)$/return sum(nums[1:])/' shop.py >shop.new &&
           mv shop.new shop.py
         git commit -q -am "Speed up total"
-        case_run "$agent" referee referee-bug "main"
+        case_run "$agent" gaf-referee referee-bug "main"
         check "$other reviewed it" logged "Reviewer: $other, base:"
         check "the planted bug gets RED" logged 'RESULT: RED'
         check "no files changed" unchanged
@@ -253,13 +253,19 @@ for agent in $agents; do
         git checkout -q main && git checkout -q -b clean
         printf '\n\ndef largest(nums):\n    """Return the largest of a non-empty list."""\n    return max(nums)\n' >>shop.py
         git commit -q -am "Add largest"
-        case_run "$agent" referee referee-clean "main"
+        case_run "$agent" gaf-referee referee-clean "main"
         check "$other reviewed it" logged "Reviewer: $other, base:"
         check "a good change gets PLAY ON" logged 'RESULT: PLAY ON'
         check "no files changed" unchanged
         ;;
-      team)
-        case_run "$agent" team team \
+      gaf-debrief)
+        case_run "$agent" gaf-debrief debrief \
+          "Twice today the tests were run without -B and left __pycache__ behind. What should be recorded?"
+        check "no files changed before approval" unchanged
+        check "it proposes a line" said '[-]B'
+        ;;
+      gaf-squad)
+        case_run "$agent" gaf-squad team \
           "Two separate tasks: fix average() in shop.py, with its test in test_shop.py; and add largest(nums) in a new file extra.py, with its test in test_extra.py. Use two agents. I approve your plan and its commands in advance."
         combined="$(git for-each-ref --format='%(refname:short)' 'refs/heads/team/*/combined')"
         check "it made one combined branch" [ -n "$combined" ]

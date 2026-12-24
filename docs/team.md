@@ -1,12 +1,12 @@
 # Team
 
-`/team <task>` in Claude Code, `$team <task>` in Codex. Use it when a task
+`/gaf-squad <task>` in Claude Code, `$gaf-squad <task>` in Codex. Use it when a task
 splits into parts that do not need the same files or each other's results.
 
 1. **Plan.** The agent you are talking to splits the task into 1 to 3 parts and
    shows you the plan. The script refuses parts that share a file.
 2. **Play.** Each part gets its own worktree and branch, and an agent that runs
-   `build` there.
+   `gaf-attack` there.
 3. **Checks.** A script checks each branch: it finished, committed, changed only
    its own files, saved a note, was reviewed, pushed nothing and passes your
    checks. For a fix, the new tests must fail on the old code.
@@ -15,6 +15,23 @@ splits into parts that do not need the same files or each other's results.
    merged into your branch.
 5. **Report.** You get one row per agent: what failed, what it left open, and
    the branch to review.
+
+## If a run is interrupted
+
+```bash
+~/.gaffer/bin/team status <name>
+```
+
+shows whether each agent finished, failed, is running or was interrupted, with
+its commits, uncommitted changes and log.
+
+```bash
+~/.gaffer/bin/team resume <name> <claude|codex>
+```
+
+restarts the ones that did not finish, in the same worktrees, and tells them to
+continue from what is there. A task that names its own agent in the plan keeps
+it. The others use the tool you give.
 
 ## Limits
 

@@ -24,3 +24,7 @@ Why: failed attempts clutter the context.
 write-it-down: If a mistake happens twice, propose a rule. The user
 approves it before it is added.
 Why: rules should come from real problems.
+
+hide-secrets: Never put a password, key or connection string in a command or a
+reply. Have a program move it into a file or a variable without showing it.
+Why: commands and replies are saved in transcripts and logs.

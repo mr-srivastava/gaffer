@@ -43,4 +43,5 @@ pass: a part or another workflow.
 | `bin/team-check.sh` | Checks the work, combines it and reports |
 
 `tests/run.sh` checks the scripts and that the skills agree with each other. It
-costs nothing. `tests/agents.sh` runs real agents and uses your plans.
+costs nothing, and runs `shellcheck` on every script if it is installed.
+`tests/agents.sh` runs real agents and uses your plans.

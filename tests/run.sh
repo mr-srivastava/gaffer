@@ -341,6 +341,17 @@ check "the resumed work passes" 0 "$(tm check stop)"
 check "nothing is left to resume" 1 "$(tm resume stop claude)"
 cd "$project" || exit 1
 
+# --- the shell scripts
+if command -v shellcheck >/dev/null; then
+  # From the repo root, so that the "source=" paths in the scripts resolve.
+  (cd "$REPO" && shellcheck -x ./*.sh bin/* tests/*.sh) >"$WORK/out" 2>&1
+  code=$?
+  [ "$code" = 0 ] || sed 's/^/     /' "$WORK/out"
+  check "shellcheck finds nothing" 0 "$code"
+else
+  echo "skip shellcheck: not installed"
+fi
+
 # --- guards
 if command -v codex >/dev/null; then
   decision() {

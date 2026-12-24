@@ -273,10 +273,11 @@ case_run() {
   common
 }
 
-# spent AGENT SECONDS: what the case took. Claude also reports a cost.
+# spent AGENT SECONDS: what the case took. Claude also reports a cost, as a
+# running total each time it gives a result, so the last one counts.
 spent() {
   local cost=""
-  [ "$1" != claude ] || cost="$(claude_result "$log" total_cost_usd)"
+  [ "$1" != claude ] || cost="$(claude_result "$log" total_cost_usd | tail -n 1)"
   if [ -n "$cost" ]; then
     cost="$(printf ', $%.2f at API prices, reviewer not included' "$cost")"
   fi

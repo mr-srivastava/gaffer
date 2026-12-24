@@ -38,12 +38,17 @@ Done when `tests/run.sh` passes with a test for each new behavior. Agent tests
   the old verdict. Both fixed, with tests.
 - Codex review 2: RED, not fixed (two reviews is the limit), see below.
 - Agent tests (`tests/agents.sh`) were not run: they use paid agents.
+- The three findings left from review 2 were fixed on request, with tests. The
+  referee now clears the record before anything can fail, and a review of
+  uncommitted changes covers no commit.
+- Codex review 3, of the whole branch: RED, not fixed.
 
 ## Open questions
-- RED, `bin/referee`: a review of uncommitted edits records HEAD. Dropping the
-  edits afterwards lets `team check` accept committed code nobody reviewed.
-  Smallest fix: if the tree is not clean, record that no commit is covered.
-- YELLOW, `bin/review-record.sh`: if the record cannot be written, an older
-  verdict stays.
-- YELLOW, `bin/referee`: a bad `REFEREE_TIMEOUT` stops the run before the old
-  verdict is cleared.
+- RED, `bin/referee`: the record leaves out the base, so a review of only the
+  last commit passes `team check`.
+- RED, `bin/team-check.sh`: after YELLOW the reviewed commit is not compared, so
+  a branch replaced afterwards still passes.
+- YELLOW, `bin/referee`: edits made while the copy is being built can differ
+  from the recorded commit.
+- YELLOW, `uninstall.sh`: hooks written before `CLAUDE_CONFIG_DIR` changed stay
+  in the old folder.

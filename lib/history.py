@@ -1,8 +1,11 @@
-"""Reads Claude Code history. Run it through bin/history.
+"""Reads Claude Code and Codex history. Run it through bin/history.
 
 Claude Code stores one JSON object per line in
 ~/.claude/projects/<folder>/<session>.jsonl. The format is not documented, so
 anything that is not understood is skipped.
+
+Codex keeps one file per session under ~/.codex/sessions, also undocumented.
+It is read only when asked for with --from.
 """
 
 import argparse
@@ -18,7 +21,7 @@ import sys
 # -I leaves the script's own folder off the path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
-from folders import claude_folder
+from folders import claude_folder, codex_folder
 
 MESSAGE_LIMIT = 500  # characters kept of one message
 PART_LIMIT = 24000  # characters in one part, small enough to print whole
@@ -40,6 +43,10 @@ def claude_projects():
 def extract_folder():
     cache = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
     return os.path.join(cache, "gaffer", "history")
+
+
+def codex_sessions():
+    return os.path.join(os.environ.get("GAFFER_CODEX_DIR") or codex_folder(), "sessions")
 
 
 # --- removing secrets
@@ -154,6 +161,8 @@ def stacks_of_folder(folder):
 
 
 class Session:
+    skip = False  # set for sessions that hold nothing the user typed
+
     def __init__(self, path):
         self.id = os.path.basename(path)[: -len(".jsonl")]
         self.project = ""
@@ -185,10 +194,7 @@ class Session:
             self.started = self.started or stamp
             self.ended = stamp
         if not self.cwd and entry.get("cwd"):
-            self.cwd = entry["cwd"].split("/.claude/worktrees/")[0]
-            self.project = os.path.basename(self.cwd.rstrip("/"))
-            # Throwaway folders that Claude names by date are one project.
-            self.project = re.sub(r"^scratch-\d{4}-\d\d-\d\d-[0-9a-f]+$", "scratch", self.project)
+            self.set_folder(entry["cwd"])
         content = (entry.get("message") or {}).get("content")
         blocks = content if isinstance(content, list) else []
         if kind == "assistant":
@@ -210,6 +216,12 @@ class Session:
         text = clean_text(typed_text(entry))
         if text:
             self.messages.append(text)
+
+    def set_folder(self, cwd):
+        self.cwd = cwd.split("/.claude/worktrees/")[0]
+        self.project = os.path.basename(self.cwd.rstrip("/"))
+        # Throwaway folders that Claude names by date are one project.
+        self.project = re.sub(r"^scratch-\d{4}-\d\d-\d\d-[0-9a-f]+$", "scratch", self.project)
 
     def read_answers(self, result):
         if not isinstance(result, dict) or not isinstance(result.get("answers"), dict):
@@ -234,6 +246,125 @@ class Session:
         return cache[self.cwd]
 
 
+SKILL_LINK = re.compile(r"\[(\$[\w:-]+)\]\([^)]*\)")
+
+
+FORM_REPLY = re.compile(r"<send_user_message_question_reply>(.*?)</send_user_message_question_reply>", re.S)
+
+
+def moment(stamp):
+    """A timestamp as seconds, or 0 if it cannot be read."""
+    try:
+        return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+    except (ValueError, TypeError, AttributeError):
+        return 0
+
+
+def same_moment(one, other):
+    """Are two timestamps close enough to be one message recorded twice?"""
+    return abs(moment(one) - moment(other)) < 5
+
+
+class CodexSession(Session):
+    def __init__(self, path):
+        # What was typed, as (time, text), from each of the two kinds of event.
+        self.events, self.items = [], []
+        self.described = False
+        super().__init__(path)
+        # Older versions record user_message events and newer ones items. A
+        # resumed session can hold both, and one message can be in both.
+        unmatched = list(self.items)
+        older = []
+        for stamp, text in self.events:
+            twin = next((i for i in unmatched if i[1] == text and same_moment(i[0], stamp)), None)
+            if twin:
+                unmatched.remove(twin)
+            else:
+                older.append((stamp, text))
+        for _, raw in sorted(older + self.items, key=lambda message: moment(message[0])):
+            text = FORM_REPLY.sub(self.read_form, raw)
+            text = clean_text(NOT_TYPED.sub(" ", PASTED.sub(" [pasted text] ", SKILL_LINK.sub(r"\1", text))))
+            if text:
+                self.messages.append(text)
+
+    def read_form(self, match):
+        """Answers given in the question form, which arrive as a message."""
+        try:
+            replies = json.loads(match.group(1))
+            self.read_answers({"answers": {r["question"]: r["answer"] for r in replies}})
+        except (ValueError, KeyError, TypeError):
+            pass
+        return " "
+
+    def read(self, entry):
+        payload = entry.get("payload") or {}
+        kind = payload.get("type")
+        if entry.get("type") == "session_meta":
+            # Only the first says whose file this is. Subagents, approval checks
+            # and `codex exec` runs, gaffer's own among them, are not the user.
+            if not self.cwd and payload.get("cwd"):
+                self.set_folder(payload["cwd"])
+            if not self.described:
+                self.described = True
+                self.id = payload.get("id") or self.id
+                source = payload.get("source")
+                self.skip = (
+                    payload.get("thread_source") not in (None, "user")
+                    or payload.get("originator") == "codex_exec"
+                    or source == "exec"
+                    or (isinstance(source, dict) and "subagent" in source)
+                )
+            return
+        stamp = entry.get("timestamp") or ""
+        if stamp:
+            self.started = self.started or stamp
+            self.ended = stamp
+        if kind == "turn_aborted" and payload.get("reason") == "interrupted":
+            self.interrupted += 1
+        if kind == "user_message" and isinstance(payload.get("message"), str):
+            self.events.append((stamp, payload["message"]))
+        if kind != "item_completed":
+            return
+        item = payload.get("item") or {}
+        if item.get("type") == "CommandExecution" and item.get("status") == "failed":
+            self.failed_commands += 1
+        elif item.get("type") == "FileChange":
+            self.files.update(item.get("changes") or {})
+        elif item.get("type") == "UserMessage":
+            text = "\n".join(b.get("text", "") for b in item.get("content") or [] if b.get("type") == "text")
+            self.items.append((stamp, text))
+
+
+def claude_files():
+    root = claude_projects()
+    for folder in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        path = os.path.join(root, folder)
+        if not os.path.isdir(path):
+            continue
+        # Only the files at this level: subagent sessions are in folders below.
+        for name in sorted(os.listdir(path)):
+            if name.endswith(".jsonl"):
+                yield os.path.join(path, name)
+
+
+def codex_files():
+    for folder, folders, names in os.walk(codex_sessions()):
+        folders.sort()
+        for name in sorted(names):
+            if name.endswith(".jsonl"):
+                yield os.path.join(folder, name)
+
+
+def read_sessions(source, wanted):
+    """Every session of one tool, or the wanted one."""
+    make, files = (Session, claude_files) if source == "claude" else (CodexSession, codex_files)
+    for path in files():
+        # A Codex file name ends with the session's id, 36 characters long.
+        name = os.path.basename(path)[: -len(".jsonl")]
+        if not wanted or name == wanted or (source == "codex" and name[-36:] == wanted):
+            yield make(path)
+
+
 def since_date(value):
     if not value:
         return ""
@@ -246,24 +377,18 @@ def since_date(value):
 
 
 def sessions(args):
-    wanted = args.session
-    if wanted == "current":
-        wanted = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    sources = [s for s in ("claude", "codex") if args.source in (s, "both")]
+    wanted = {source: args.session for source in sources}
+    if args.session == "current":
+        variables = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
+        wanted = {s: os.environ[variables[s]] for s in sources if os.environ.get(variables[s])}
         if not wanted:
             sys.exit("history: the current session is not known here, use --last 1")
     since = since_date(args.since)
     found = []
-    root = claude_projects()
-    for folder in sorted(os.listdir(root)) if os.path.isdir(root) else []:
-        path = os.path.join(root, folder)
-        if not os.path.isdir(path):
-            continue
-        # Only the files at this level: subagent sessions are in folders below.
-        for name in sorted(os.listdir(path)):
-            if not name.endswith(".jsonl") or (wanted and name != wanted + ".jsonl"):
-                continue
-            session = Session(os.path.join(path, name))
-            if not session.messages or (since and session.ended[:10] < since):
+    for source, one in wanted.items():
+        for session in read_sessions(source, one):
+            if session.skip or not session.messages or (since and session.ended[:10] < since):
                 continue
             if args.project and session.project not in args.project:
                 continue
@@ -339,10 +464,15 @@ def private_write(path, text):
         f.write(text)
 
 
+def searched(args):
+    folders = {"claude": [claude_projects()], "codex": [codex_sessions()]}
+    return " and ".join(folders.get(args.source) or folders["claude"] + folders["codex"])
+
+
 def stats(args):
     found, cache = sessions(args), {}
     if not found:
-        print("no sessions found in %s" % claude_projects())
+        print("no sessions found in %s" % searched(args))
         return
     for project, group in by_project(found):
         print("%s: %s" % (project, totals(group, cache)))
@@ -352,7 +482,7 @@ def stats(args):
 def extract(args):
     found, cache = sessions(args), {}
     if not found:
-        sys.exit("history: no sessions found in %s" % claude_projects())
+        sys.exit("history: no sessions found in %s" % searched(args))
     folder = extract_folder()
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder, mode=0o700)
@@ -387,6 +517,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     for name, run in (("stats", stats), ("extract", extract)):
         command = commands.add_parser(name)
+        command.add_argument("--from", dest="source", choices=("claude", "codex", "both"), default="claude")
         command.add_argument("--since")
         command.add_argument("--project", action="append", default=[])
         command.add_argument("--exclude", action="append", default=[])

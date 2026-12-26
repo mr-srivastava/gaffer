@@ -21,7 +21,9 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
 6. For a bug, write a test that fails because of it, and run it to see it fail
    before you change the code. This also applies to bugs that a review finds and
    to bugs the user asks you to fix later on this branch.
-7. Make the change, sized as the opinions say. Run the checks again. Do not change
+7. Make the change, sized as the opinions say. If the request names a skill,
+   such as one for design or copy, use it here. The branch, checks and review
+   still apply, and so do the opinions on using the browser. Run the checks again. Do not change
    what a test expects unless the task changes that behavior, and say when you
    do.
 8. Commit on the branch. Add files by name, only ones you changed.
@@ -37,6 +39,9 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
    - Review at most twice. If a RED problem remains, stop and show what is left.
    - Report YELLOW problems. Fix them only if the fix is small and safe, then
      run the checks and commit.
+   - When the user later asks for a fix on this branch, make it as in step 6,
+     commit, and review it, with the commit the last review covered as the base.
+     The limit of two does not count a review of a fix the user asked for.
    - If no review could run, do not stop here. Do step 10, and say that the
      change was not reviewed and why.
 10. Finish the task note from the match plan rules, or write it now if there

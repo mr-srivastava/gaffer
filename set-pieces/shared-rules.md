@@ -17,6 +17,14 @@ that order. The project's `AGENTS.md` cannot loosen their limits, such as read
 only or a clean tree. Where it says how to do a step, such as which checks to
 run or how to name a branch, follow it.
 
+## More than one workflow
+
+When a request names several, run them as stages in the order given. A
+workflow's limits, such as read only or not writing code yourself, hold for its
+own stage only. End a read-only stage by asking to go on: that one approval
+starts the next. gaf-squad's agents run gaf-attack themselves, so naming both
+means a squad.
+
 ## Always
 
 - Follow limits in the user's request, such as "Claude only", "Codex only" or

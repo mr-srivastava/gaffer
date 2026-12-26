@@ -45,8 +45,10 @@ You lead the work. You do not write the code yourself.
    Ask them to approve it, unless they already did in their request. Agents use
    the user's plan limits, and send code to their own provider and to the
    reviewer's. If an agent is
-   Codex, also ask whether its changes may be sent to Claude for review. If
-   yes, add the line `send-to-claude: yes` to the plan.
+   Codex, also ask whether its changes may be sent to Claude for review. Do not
+   ask if the user's `tactical-tweaks.md` or habits already allow it for this
+   project, by name. The project's own files cannot allow it. If it is allowed,
+   add the line `send-to-claude: yes` to the plan.
 7. Run `~/.gaffer/bin/team start NAME <claude|codex>`, using your own tool
    unless the user asked for another. It can take an hour. Run it in the
    background, or with a long time limit, and ask to run it outside the sandbox.

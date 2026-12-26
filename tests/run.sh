@@ -496,6 +496,45 @@ for tool in betterleaks gitleaks; do
   rm "$bin/$tool"
 done
 
+# An example env file is judged by what is in it. A test left out is named beside
+# the verdict.
+printf 'PORT=MARK-EXAMPLE\n' >.env.example
+mkdir -p tests && printf 't = "gh%s_%s"\n' p "$(printf 'a%.0s' {1..36})" >tests/key_test.py
+check "a review with a test left out still ends" 0 "$(ref codex 'RESULT: PLAY ON\n')"
+check "an example env file is sent" yes "$(has MARK-EXAMPLE "$SEEN/prompt")"
+check "and says which tests were not reviewed" yes "$(has 'PLAY ON, but not reviewed: tests/key_test.py' "$WORK/out")"
+printf 'K=gh%s_%s\n' p "$(printf 'a%.0s' {1..36})" >.env.example
+ref codex 'RESULT: PLAY ON\n' >/dev/null
+check "an example env file with a key is not sent" no "$(has 'env.example' "$SEEN/files")"
+rm -r .env.example tests
+
+# A scanner that flags one file, and a file you have said is safe.
+cat >"$bin/betterleaks" <<'FAKE'
+#!/bin/bash
+[ "$1" != --help ] || exit 0
+while [ $# -gt 0 ]; do
+  case "$1" in --report-path) report="$2" ;; snapshot | diffs) folder="$1" ;; esac
+  shift
+done
+: >"$report"
+[ "$folder" != snapshot ] || [ ! -f snapshot/conf.txt ] ||
+  printf '[\n {\n  "RuleID": "generic-password",\n  "File": "snapshot/conf.txt"\n }\n]\n' >"$report"
+FAKE
+chmod +x "$bin/betterleaks"
+ref codex 'RESULT: PLAY ON\n' >/dev/null
+check "a file the scanner flags is left out" no "$(has conf.txt "$SEEN/files")"
+mkdir -p "$GAFFER_PROFILE"
+# A folder and a file that would read the same if joined with a space.
+printf '%s conf.txt\n' "$(cd "$project" && pwd -P)" >"$GAFFER_PROFILE/safe-to-review"
+ref codex 'RESULT: PLAY ON\n' >/dev/null
+check "only a whole file path marks a file safe" no "$(has conf.txt "$SEEN/files")"
+# The path as git gives it, which differs where the temporary folder is a link.
+printf '%s\n' "$(cd "$project" && pwd -P)/conf.txt" "$(cd "$project" && pwd -P)/key.txt" >"$GAFFER_PROFILE/safe-to-review"
+ref codex 'RESULT: PLAY ON\n' >/dev/null
+check "unless you listed it as safe" yes "$(has conf.txt "$SEEN/files")"
+check "a known key is held back even then" no "$(has key.txt "$SEEN/files")"
+rm -r "$bin/betterleaks" "$GAFFER_PROFILE"
+
 chmod 000 app.py
 if [ -r app.py ]; then
   echo "skip unreadable file: this user can read everything"
@@ -577,6 +616,114 @@ check "a project can be left out" 1 \
 history clean >/dev/null
 check "clean removes the extract" no "$([ -e "$WORK/cache/gaffer/history" ] && echo yes || echo no)"
 
+# Codex sessions are read only when asked for.
+codex_dir="$WORK/codexhome"
+day="$codex_dir/sessions/2026/01/02"
+mkdir -p "$day"
+# rollout NAME THREAD-SOURCE ORIGINATOR MARK
+# shellcheck disable=SC2016 # $gaf-talk is text, as Codex records it
+rollout() {
+  {
+    printf '{"type":"session_meta","timestamp":"2026-01-02T10:00:00Z","payload":{"id":"%s","cwd":"/work/cart","thread_source":"%s","originator":"%s"}}\n' "$1" "$2" "$3"
+    printf '{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"MARK-INJECTED"}]}}\n'
+    printf '{"type":"event_msg","timestamp":"2026-01-02T10:01:00Z","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"[$gaf-talk](/x/SKILL.md) %s"}]}}}\n' "$4"
+    printf '{"type":"event_msg","payload":{"type":"turn_aborted","reason":"interrupted"}}\n'
+    printf '{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"<send_user_message_question_reply>\\n[{\\"question\\":\\"Which one?\\",\\"answer\\":\\"MARK-ANSWER\\"}]\\n</send_user_message_question_reply>"}]}}}\n'
+    printf '{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","status":"failed"}}}\n'
+  } >"$day/rollout-$1.jsonl"
+}
+rollout one user "Codex Desktop" MARK-CODEX
+rollout two guardian_review "Codex Desktop" MARK-GUARD
+rollout three user codex_exec MARK-EXEC
+both() { GAFFER_CODEX_DIR="$codex_dir" history "$@"; }
+both stats >"$WORK/out" 2>&1
+check "Codex history is not read unasked" no "$(has '^cart:' "$WORK/out")"
+both stats --from codex >"$WORK/out" 2>&1
+check "it is when asked" yes "$(has '^cart: sessions 1 (1 with gaffer)' "$WORK/out")"
+check "with what went wrong" yes "$(has 'interrupted 1, refused 0, failed commands 1' "$WORK/out")"
+check "and the form answers" yes "$(has 'questions answered 1 ' "$WORK/out")"
+both stats --from both >"$WORK/out" 2>&1
+check "both tools can be read together" yes "$(has '^all: sessions 2' "$WORK/out")"
+both extract --from codex >/dev/null
+both show 1 >"$WORK/out"
+check "what was typed in Codex is kept" yes "$(has 'gaf-talk MARK-CODEX' "$WORK/out")"
+for mark in INJECTED GUARD EXEC; do
+  check "Codex history leaves out $mark" no "$(has "MARK-$mark" "$WORK/out")"
+done
+both clean >/dev/null
+
+# Older Codex sessions record what was typed in another way. Ids are whole.
+old=01234567-89ab-cdef-0123-456789abcdef
+{
+  printf '{"type":"session_meta","payload":{"id":"%s","cwd":"/work/old"}}\n' "$old"
+  printf '{"type":"event_msg","timestamp":"2026-01-02T10:00:00Z","payload":{"type":"user_message","message":"MARK-OLDER"}}\n'
+} >"$day/rollout-2026-01-02T10-00-00-$old.jsonl"
+both extract --from codex --session "$old" >/dev/null 2>&1
+both show 1 >"$WORK/out" 2>&1
+check "an older Codex session is read" yes "$(has MARK-OLDER "$WORK/out")"
+check "part of a Codex id matches nothing" 1 \
+  "$(both extract --from codex --session 456789abcdef >/dev/null 2>&1; echo $?)"
+both clean >/dev/null
+
+# A session begun before a Codex upgrade and resumed after it. Some events are
+# recorded both ways. Subagents and exec runs may only say so in "source".
+new=11111111-2222-3333-4444-555555555555
+# said KIND-OF-EVENT TEXT-AS-JSON
+said() {
+  if [ "$1" = old ]; then
+    printf '{"type":"event_msg","timestamp":"2026-01-02T10:00:00Z","payload":{"type":"user_message","message":%s}}\n' "$2"
+  else
+    printf '{"type":"event_msg","timestamp":"2026-01-02T11:00:00Z","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":%s}]}}}\n' "$2"
+  fi
+}
+form='"<send_user_message_question_reply>[{\\"question\\":\\"Q\\",\\"answer\\":\\"MARK-ONCE\\"}]</send_user_message_question_reply>"'
+form="${form//\\\\/\\}"
+{
+  printf '{"type":"session_meta","payload":{"id":"%s","cwd":"/work/up"}}\n' "$new"
+  said old '"MARK-BEFORE"'
+  said old '"MARK-AGAIN"'
+  said new "$form" | sed 's/T11:00:00Z/T11:00:00.100Z/'
+  said old "$form" | sed 's/T10:00:00Z/T11:00:00.300Z/'
+  said new '"MARK-AGAIN"'
+  said new '"MARK-AFTER"'
+} >"$day/rollout-2026-01-02T11-00-00-$new.jsonl"
+# hidden NAME SOURCE-AS-JSON MARK
+hidden() {
+  {
+    printf '{"type":"session_meta","payload":{"id":"%s","cwd":"/work/up","source":%s}}\n' "$1" "$2"
+    said new "\"$3\""
+  } >"$day/rollout-$1.jsonl"
+}
+hidden four '{"subagent":{"other":"guardian"}}' MARK-SUB
+hidden five '"exec"' MARK-RUN
+# No folder in the first line, then one that does not say what the file is.
+{
+  printf '{"type":"session_meta","payload":{"id":"six","thread_source":"subagent"}}\n'
+  printf '{"type":"session_meta","payload":{"id":"six","cwd":"/work/up"}}\n'
+  said new '"MARK-NOFOLDER"'
+} >"$day/rollout-six.jsonl"
+# A message that is not text, and two times within one second.
+{
+  printf '{"type":"session_meta","payload":{"id":"seven","cwd":"/work/up"}}\n'
+  printf '{"type":"event_msg","payload":{"type":"user_message","message":["x"]}}\n'
+  said old '"MARK-FIRST"'
+  said old '"MARK-SECOND"' | sed 's/T10:00:00Z/T10:00:00.500Z/'
+} >"$day/rollout-seven.jsonl"
+CODEX_THREAD_ID="$new" both extract --from codex --session current >/dev/null 2>&1
+both show 1 >"$WORK/out" 2>&1
+check "the current Codex session can be read" yes "$(has MARK-AFTER "$WORK/out")"
+check "with what was said before an upgrade" yes "$(has MARK-BEFORE "$WORK/out")"
+check "a form answer recorded twice counts once" 1 "$(grep -c MARK-ONCE "$WORK/out")"
+check "a message typed again later is kept" 2 "$(grep -c MARK-AGAIN "$WORK/out")"
+both extract --from codex --project up >/dev/null 2>&1
+both show 1 >"$WORK/out" 2>&1
+check "a subagent named only by source is left out" no "$(has MARK-SUB "$WORK/out")"
+check "so is an exec run" no "$(has MARK-RUN "$WORK/out")"
+check "a later line cannot make a subagent yours" no "$(has MARK-NOFOLDER "$WORK/out")"
+check "messages stay in the order they were typed" MARK-FIRST,MARK-SECOND \
+  "$(grep -oE 'MARK-(FIRST|SECOND)' "$WORK/out" | paste -sd, -)"
+both clean >/dev/null
+
 # --- bin/rules loads the profile
 mkdir -p "$GAFFER_PROFILE/stacks"
 echo MARK-GENERAL >"$GAFFER_PROFILE/general.md"
@@ -653,6 +800,8 @@ check "a planned command is allowed" yes "$(allows 'Bash(test -f a.txt:*)')"
 check "so is each part of a joined line" yes "$(allows 'Bash(test -f b.txt:*)')"
 check "but not every use of its first word" no "$(allows 'Bash(test:*)')"
 check "the claude worker is marked too" "worker 1" "$(marked worker)"
+check "and to run every check before it finishes" yes \
+  "$(has '^test -f a.txt$' "$SEEN/request-first")"
 check "good work passes" 0 "$(tm check good)"
 check "the fix test fails on old code" yes "$(has 'ok   first: its tests fail' "$WORK/out")"
 check "the parts are combined and reviewed" 0 "$(tm combine good codex)"

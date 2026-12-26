@@ -14,6 +14,8 @@ This worktree is already on the branch $(branch "$1"). Stay on it and do not
 create another. Use $(cat "$run/base") as the base branch for the review.
 You cannot ask questions while you run. If you need an answer, stop and write
 the question.
+Before you finish, run each of these checks and fix what fails in your files:
+$(cat "$run/check")
 End with three lines that start with "Done:", "Not done:" and "Questions:".
 EOF
   if [ -f "$run/task/$1/resumed" ]; then

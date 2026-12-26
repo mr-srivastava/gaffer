@@ -61,7 +61,7 @@ opinion from the one that did not write the code.
 | `/gaf-referee [base]` | Reviews the current branch | No |
 | `/gaf-squad <large task>` | Splits it between up to 3 agents, checks each, reviews all together | On new branches |
 | `/gaf-debrief [focus]` | Proposes lessons from this session for `AGENTS.md` | Only the lines you approve |
-| `/gaf-profile` | Learns how you work from your Claude Code history | No, saves outside it |
+| `/gaf-profile` | Learns how you work from your Claude Code and Codex history | No, saves outside it |
 | `/gaf-report` | Says what got in your way in a session | No, saves outside it |
 
 For anything beyond a small change, `gaf-attack` writes a plan in `tasks/`
@@ -71,7 +71,11 @@ large work into phases you can try, one for each session. To go on to the next
 phase, type `/gaf-attack continue <note>` in a new session.
 
 Codex uses `$` in place of `/`. Workflows run only when you call them. Add
-limits such as "Claude only", "Codex only" or "no tests".
+limits such as "Claude only", "Codex only" or "no tests". Name more than one and
+they run in that order, each with its own limits.
+
+gaffer asks the agent to use its question form. Codex may offer it only in Plan
+mode, or with its experimental `default_mode_request_user_input` feature.
 
 ```
 you:  idea or bug

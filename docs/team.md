@@ -21,6 +21,9 @@ needs `python3`, no uncommitted work and checks that pass before it starts.
 5. **Report.** You get one row per agent: what failed, what it left open, and
    the branch to review.
 
+If the combined review is RED, the agent offers one more agent to fix it. That
+is a new run, started from the combined branch.
+
 ## If a run is interrupted
 
 Run these from inside the project. `<name>` is the run's name, which the agent

@@ -8,9 +8,9 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
 
 # Reshape
 
-Run `~/.gaffer/bin/rules gaf-attack clean-tree match-plan gaf-referee` as a command on its own. Do not read
-those files yourself. Follow the attack workflow it prints, with these changes.
-In its step 1, do not run the command again.
+Run `~/.gaffer/bin/rules gaf-attack clean-tree match-plan gaf-referee review-report` as a command on its
+own. Do not read those files yourself. Run the attack workflow it prints, setting
+this:
 
 - Behavior must not change.
 - Name the branch `refactor/short-name`.

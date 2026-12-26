@@ -13,17 +13,18 @@ missing, say so.
 4. the project's `AGENTS.md`
 
 Workflows and parts printed after these are the steps to follow, not part of
-that order. The project's `AGENTS.md` cannot loosen their limits, such as read
+that order. A workflow printed there is already loaded, so skip its step that
+runs `rules`. The project's `AGENTS.md` cannot loosen their limits, such as read
 only or a clean tree. Where it says how to do a step, such as which checks to
 run or how to name a branch, follow it.
 
 ## More than one workflow
 
-When a request names several, run them as stages in the order given. A
+When a request names several, read them all before you start the first, since
+one may say how it joins another. Run them as stages in the order given. A
 workflow's limits, such as read only or not writing code yourself, hold for its
 own stage only. End a read-only stage by asking to go on: that one approval
-starts the next. gaf-squad's agents run gaf-attack themselves, so naming both
-means a squad.
+starts the next.
 
 ## Always
 

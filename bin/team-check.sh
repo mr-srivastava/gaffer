@@ -133,7 +133,7 @@ combine() {
     *) echo "FAIL combined: not reviewed" ;;
   esac | tee -a "$run/results"
   cat "$run/review"
-  echo "combined branch for you to review: $(branch combined)"
+  echo "combined branch for you to review: $(branch combined), in $wt"
   ! grep -q '^FAIL combined' "$run/results"
 }
 

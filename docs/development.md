@@ -25,6 +25,12 @@ name you pass: a part or another workflow.
 ~/.gaffer/bin/rules clean-tree gaf-referee
 ```
 
+## Reuse between workflows
+
+Every workflow runs on its own. One can also run another: it loads it with
+`bin/rules`, or starts an agent with it, and only says what it sets. A rule that
+two workflows need goes in a part. `gaf-attack` lists what a caller may set.
+
 ## Add a workflow
 
 1. Create `set-pieces/gaf-<name>/SKILL.md`. Copy the frontmatter from a similar
@@ -47,7 +53,7 @@ name you pass: a part or another workflow.
 | `bin/rules` | Prints the rules a workflow or plain session follows |
 | `bin/referee` | Runs a review |
 | `bin/codex-profile` | What a Codex reviewer may read |
-| `bin/history` | Reads Claude Code history, with `lib/history.py` |
+| `bin/history` | Reads Claude Code and Codex history, with `lib/history.py` |
 | `bin/python.sh` | Finds a `python3` that starts |
 | `bin/folders.sh`, `lib/folders.py` | Where Claude Code and Codex keep their files |
 | `bin/review-record.sh` | What a review covered and said, written by the referee |

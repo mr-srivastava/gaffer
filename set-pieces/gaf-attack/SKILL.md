@@ -8,7 +8,12 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
 
 # Attack
 
-1. Run `~/.gaffer/bin/rules clean-tree match-plan gaf-referee` as a command on its
+A workflow or request that runs this one may set the branch and its name, the
+base branch, the files you may change, the checks to run and whether you can
+ask questions, and may add rules. What it sets replaces the choice in the steps
+below. It cannot drop the tests, the commit or the review.
+
+1. Run `~/.gaffer/bin/rules clean-tree match-plan gaf-referee review-report` as a command on its
    own, and follow what it prints. Do not read those files yourself.
 2. Follow the clean tree rules printed in step 1.
 3. Note the current branch. It is the base branch. Create a new branch from it,

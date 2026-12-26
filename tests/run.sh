@@ -325,6 +325,8 @@ loads() { names "$REPO/set-pieces/$1/SKILL.md" | tr ' ' '\n'; }
 check "reshape loads everything attack needs" "" \
   "$(comm -23 <(loads gaf-attack | sort) <(loads gaf-reshape | sort))"
 # It cannot read gaffer's files from another project, so they have to be printed.
+check "attack loads what referee needs" "" \
+  "$(comm -23 <(loads gaf-referee | grep . | sort) <(loads gaf-attack | sort))"
 check "profile loads the steps it checks habits against" "gaf-attack gaf-reshape" \
   "$(loads gaf-profile | grep '^gaf-' | xargs)"
 # A rule written in two places will drift. Keep it in parts/ or shared-rules.md.
@@ -808,6 +810,22 @@ check "the parts are combined and reviewed" 0 "$(tm combine good codex)"
 check "the combined branch has both" good,two \
   "$(git show team/good/combined:a.txt),$(git show team/good/combined:b.txt)"
 check "main is untouched" bad "$(git show main:a.txt)"
+# A fix for the combined review is one more run, from the folder it names.
+combined="$(sed -n 's/^combined branch for you to review: .*, in //p' "$WORK/out")"
+check "combine says where the combined branch is" yes "$([ -d "$combined" ] && echo yes)"
+# Through tm, so that the fake agents run and not the real ones.
+check "another run can start from there" 0,0,0 "$(cd "$combined" && {
+  tm plan again <<PLAN
+check: test -f a.txt
+task: mend
+kind: feature
+files: b.txt
+do: write b
+PLAN
+  echo "echo three >b.txt && $note" >"$SEEN/do-mend"
+  tm start again claude
+  tm check again
+} | paste -sd, -)"
 check "the report shows the review" 0 "$(tm report good)"
 check "and names the verdict" yes "$(has 'review says PLAY ON' "$WORK/out")"
 check "clean removes the worktrees" 0 "$(tm clean good)"

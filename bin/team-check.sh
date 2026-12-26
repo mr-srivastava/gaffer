@@ -69,7 +69,7 @@ fails_on_old_code() { # TASK
   local task="$1" old="$run/wt/old-$1" path result=1
   local tests=()
   while IFS= read -r path; do
-    if grep -qE '(^|/)(tests?|__tests__|e2e)/|[._-](test|spec)\.|(^|/)test_[^/]*$' <<<"$path"; then
+    if is_test "$path"; then
       tests+=("$path")
     fi
   done < <(changed --diff-filter=d)
@@ -127,13 +127,13 @@ combine() {
   mark combined "the checks pass" checks_pass "$wt" "$run/combined-check.log"
   (cd "$wt" && "$here/referee" "$with" "$(cat "$run/base")") >"$run/review" 2>&1 || code=$?
   case "$code" in
-    0) echo "ok   combined: $with review says PLAY ON" ;;
+    0) echo "ok   combined: $with review says PLAY ON$(sed -n 's/^PLAY ON, but not reviewed:/, but not reviewed:/p' "$run/review")" ;;
     10) echo "ok   combined: $with review says YELLOW" ;;
     20) echo "FAIL combined: $with review says RED" ;;
     *) echo "FAIL combined: not reviewed" ;;
   esac | tee -a "$run/results"
   cat "$run/review"
-  echo "combined branch for you to review: $(branch combined)"
+  echo "combined branch for you to review: $(branch combined), in $wt"
   ! grep -q '^FAIL combined' "$run/results"
 }
 

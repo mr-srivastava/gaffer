@@ -7,6 +7,11 @@
 # git status of FOLDER, without the folder a coding tool creates for itself
 dirty() { git -C "$1" status --porcelain | grep -v '^?? \.serena/' || true; }
 
+# is_test PATH: does its name or folder mark it as a test?
+is_test() {
+  grep -qE '(^|/)(tests?|__tests__|e2e)/|[._-](test|spec)\.|(^|/)test_[^/]*$' <<<"$1"
+}
+
 # record_review COMMIT REVIEWER VERDICT BASE, in the project. COMMIT is HEAD as
 # the review began, or uncommitted if there was more than HEAD to review. BASE is
 # the commit the reviewed changes start from. VERDICT is none until there is one,

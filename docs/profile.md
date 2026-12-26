@@ -9,11 +9,16 @@ reads one or a few sessions and says what got in your way.
 /gaf-report
 ```
 
-Only Claude Code history is read for now.
+Claude Code history is read unless you ask for more. `--from codex` reads Codex
+sessions, and `--from both` reads the two. Reading one tool's history with the
+other sends it to another provider, so the workflow asks first. Codex subagents,
+approval checks and `codex exec` runs are left out. Refused actions are not
+counted for Codex, so they always show as 0.
 
 ## What is read
 
-`~/.gaffer/bin/history` reads `~/.claude/projects` and keeps what you typed,
+`~/.gaffer/bin/history` reads `~/.claude/projects`, and `~/.codex/sessions`
+when asked, and keeps what you typed,
 the questions the agent asked you with your answers, and how often you
 interrupted, refused an action or a command failed. It notes which kinds of
 files were edited, to tell your stacks apart. It leaves out tool output, the

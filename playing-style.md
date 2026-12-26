@@ -1,4 +1,4 @@
-# Playing style v0.2
+# Playing style v0.3
 Priority: project AGENTS.md > tactical-tweaks.md > this file
 
 run-tests-first: Run the existing tests before changing anything.
@@ -48,18 +48,38 @@ Why: browser checks are slow and costly.
 show-evidence: "Done" means showing the command run and its output.
 Why: "all tests pass" proves nothing by itself.
 
-fresh-reviewer: A second agent reviews non-trivial changes. It reports
-correctness problems only, skips style, and does not edit the code.
+fresh-reviewer: A second agent reviews non-trivial changes, and always those to
+stored data, sign-in, permissions, payments or locking, also when the change is
+a fix made after an earlier review. It reports correctness problems only, skips
+style, and does not edit the code. If none ran, say so and why.
 Why: fresh eyes help, but reviewers always find something.
 
 two-strikes: After two failed corrections, suggest a new session with a
 better prompt.
 Why: failed attempts clutter the context.
 
-write-it-down: If a mistake happens twice, propose a rule. The user
-approves it before it is added.
+write-it-down: If a mistake happens twice, propose a rule, or suggest
+gaf-debrief to save it or gaf-report to see why. The user approves a rule before
+it is added.
 Why: rules should come from real problems.
 
 hide-secrets: Never put a password, key or connection string in a command or a
 reply. Have a program move it into a file or a variable without showing it.
 Why: commands and replies are saved in transcripts and logs.
+
+ask-with-a-form: Ask with your question tool when you have one, such as
+AskUserQuestion in Claude Code or request_user_input in Codex: give options, put
+the one you recommend first and leave room for another answer. Without one,
+number the questions and options. Wait for an approval, even if the tool returns
+at once. Say what will happen if approved, in plain words, without citing rules
+or skill names.
+Why: choosing is quicker than typing, and a citation does not say what is asked.
+
+skills-follow-rules: A skill from elsewhere does not override these rules. Where
+it asks for something they rule out, such as screenshots when told not to open
+the browser, ask once.
+Why: a skill does not know how this user works.
+
+few-comments: Comment what the code cannot say, in one line where it fits. Do
+not comment every field or variable.
+Why: when everything is commented, nothing stands out.

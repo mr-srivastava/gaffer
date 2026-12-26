@@ -10,7 +10,8 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*) Bash(~/.gaffer/bin/history:*)
 
 1. Run `~/.gaffer/bin/rules history` as a command on its own, and follow what
    it prints. Do not read those files yourself.
-2. Pick the sessions from the request:
+2. Pick the sessions from the request, adding `--from codex` or `--from both`
+   for Codex sessions:
    - "this session": `--session current`
    - otherwise, the recent sessions of this project: `--project NAME --last 5`,
      where NAME is the project folder's name

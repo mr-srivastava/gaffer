@@ -27,7 +27,8 @@ This uses that plan's limits.
 
 The reviewer works on a temporary copy of the project. The copy leaves out
 ignored files, links and what is behind a linked folder, files over 500,000
-bytes, `.env` files, keys and other likely secrets. Changed files that were
+bytes, `.env` files, keys and other likely secrets. `.env.example`,
+`.env.sample` and `.env.template` are sent if their contents pass the checks. Changed files that were
 left out are listed as not reviewed. A changed file that cannot be read stops
 the review.
 
@@ -39,6 +40,19 @@ it too and leaves out what it flags. If the scanner fails, nothing is sent.
 ```bash
 brew install betterleaks
 ```
+
+A scanner can flag a made-up password in a test, which leaves the whole file
+out. To send it anyway, add the file's full path to
+`~/.config/gaffer/safe-to-review`, one on each line. For a worktree, give the
+path in the main folder:
+
+```
+/Users/you/code/shop/test/login.test.ts
+```
+
+This passes over the scanner only. File names and known key formats are still
+checked. The file stays listed until you remove the line, so a real secret added
+to it later would be sent unless it is a known key format.
 
 Both checks can miss things. Do not rely on them to protect a secret kept in an
 ordinary file.
@@ -53,10 +67,13 @@ no network access for its commands.
 
 | Exit code | Result | Meaning |
 | --- | --- | --- |
-| 0 | PLAY ON | No problems found |
+| 0 | PLAY ON | No problems found in what was reviewed |
 | 10 | YELLOW | Worth fixing, not blocking |
 | 20 | RED | Must be fixed |
 | anything else | none | Nothing was reviewed |
+
+If a test was left out, a PLAY ON is followed by `PLAY ON, but not reviewed:`
+and the file names.
 
 A missing or signed-out reviewer, a failed run and an unclear reply all count
 as not reviewed. It reports correctness problems only, not style.

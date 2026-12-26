@@ -1,6 +1,6 @@
 ---
 name: gaf-profile
-description: Learn how you work from your Claude Code history and propose your own gaffer setup.
+description: Learn how you work from your Claude Code and Codex history and propose your own gaffer setup.
 disable-model-invocation: true
 argument-hint: "[focus or filters]"
 allowed-tools: Bash(~/.gaffer/bin/rules:*) Bash(~/.gaffer/bin/history:*)
@@ -18,7 +18,8 @@ should not have to change how they think.
    two workflows are there to compare your rules with: do not carry them out.
 2. Run `~/.gaffer/bin/history stats`. Unless the request already says what to
    read, show the projects and ask once which to leave out, such as work code,
-   and how far back to go. Recommend everything.
+   how far back to go, and whether to add the other tool's history. Recommend
+   everything. Add `--from codex` to `stats` to count the Codex ones.
 3. Run `~/.gaffer/bin/history extract` with those filters, then show each part.
 
 ## Judge

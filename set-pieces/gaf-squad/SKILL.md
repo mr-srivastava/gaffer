@@ -8,10 +8,11 @@ allowed-tools: Bash(~/.gaffer/bin/rules:*)
 
 # Squad
 
-You lead the work. You do not write the code yourself.
+You lead the work. You do not write the code yourself. Your agents run
+`gaf-attack`, so a request that names both is one squad run.
 
-1. Run `~/.gaffer/bin/rules clean-tree` as a command on its own, and follow what
-   it prints. Do not read those files yourself.
+1. Run `~/.gaffer/bin/rules clean-tree review-report` as a command on its own, and
+   follow what it prints. Do not read those files yourself.
 2. Follow the clean tree rules printed in step 1.
 3. Read enough of the project to split the task into 1 to 3 parts that can be
    built at the same time. No two parts may need the same file, and no part may
@@ -45,8 +46,10 @@ You lead the work. You do not write the code yourself.
    Ask them to approve it, unless they already did in their request. Agents use
    the user's plan limits, and send code to their own provider and to the
    reviewer's. If an agent is
-   Codex, also ask whether its changes may be sent to Claude for review. If
-   yes, add the line `send-to-claude: yes` to the plan.
+   Codex, also ask whether its changes may be sent to Claude for review. Do not
+   ask if the user's `tactical-tweaks.md` or habits already allow it for this
+   project, by name. The project's own files cannot allow it. If it is allowed,
+   add the line `send-to-claude: yes` to the plan.
 7. Run `~/.gaffer/bin/team start NAME <claude|codex>`, using your own tool
    unless the user asked for another. It can take an hour. Run it in the
    background, or with a long time limit, and ask to run it outside the sandbox.
@@ -57,15 +60,28 @@ You lead the work. You do not write the code yourself.
 9. If every check passed, run `~/.gaffer/bin/team combine NAME <reviewer>`.
    The reviewer is the tool that did not write the code. It merges the parts
    into a new branch kept only for review. Do not merge anything yourself.
-10. If a check or the review failed, do not fix it. Say what failed.
+10. If a check or the review failed, do not fix it yourself. Say what failed.
+    If the combined review is RED, offer one more agent to fix it. If the user
+    agrees, go to the folder `team combine` printed and repeat steps 5 to 9
+    there, with a new NAME and one `fix` task whose `do:` holds the problems you
+    agree are real. Do this once.
+    Go on only if that run's parts merged, every check passed and its review is
+    not RED. Otherwise say what failed and stop: the first RED stands.
+    Its review covers only the fix. So then, in its combined folder, run
+    `~/.gaffer/bin/referee <reviewer> <commit>` with the commit the first run
+    started from, which its `team report` prints. That result is the verdict,
+    though no `team report` records it.
+    In step 11 report both runs, each from the folder it was started in.
 11. Run `~/.gaffer/bin/team report NAME`, then tell the user:
     - a table with one row per agent: what it built, checks that failed, and
       questions it left
-    - what the combined review found
+    - what the combined review found, reported as the review report rules say
     - rules that were missed. If one was missed twice, propose a rule and wait
       for the user to approve it
     - the branch to review
 
     Take pass or fail from the script, not from what an agent says about itself.
 
-Run `~/.gaffer/bin/team clean NAME` only when the user asks.
+Run `~/.gaffer/bin/team clean NAME` only when the user asks. After a second
+run, clean that one first, from the folder it was started in: cleaning the
+first removes that folder.

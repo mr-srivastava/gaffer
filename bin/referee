@@ -70,6 +70,8 @@ mkdir "$work/snapshot"
 # Secret checks are a best effort: known file names and known key formats.
 secret_name() {
   case "/$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+    # Examples are meant to be shared. Their contents are still checked.
+    */.env.example | */.env.sample | */.env.template) return 1 ;;
     */.env | */.env.* | *.env | */.envrc | */.npmrc | */.netrc | */.pypirc) return 0 ;;
     *.pem | *.key | *.p12 | *.pfx | *.jks | *.keystore | *.tfvars | *.tfstate*) return 0 ;;
     */id_rsa* | */id_ed25519* | */id_ecdsa* | */.git-credentials) return 0 ;;
@@ -82,6 +84,13 @@ secret_name() {
 # The key formats are shared with bin/history.
 SECRETS="$(cat "$here/../lib/secrets.regex")"
 has_secret() { LC_ALL=C grep -aqE -e "$SECRETS" "$1"; }
+# Files you have said are safe, such as tests with made-up passwords. Only you
+# write this list, outside the project, so that a change cannot add itself.
+safe_list="${GAFFER_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/gaffer}/safe-to-review"
+# The main folder of the project, also from one of its worktrees.
+main_folder="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+# marked_safe PATH: may the scanner's finding in it be passed over?
+marked_safe() { [ -f "$safe_list" ] && grep -qxF -e "$main_folder/$1" "$safe_list"; }
 # behind_link PATH: is a folder above PATH a link? What is there is not the
 # project's file, and git shows the project's own file as removed.
 behind_link() {
@@ -202,13 +211,14 @@ if [ -n "$scanner" ]; then
   fi
   while IFS= read -r file; do
     case "$file" in
-      snapshot/*) rm -f "$work/$file" ;;
+      snapshot/*) marked_safe "${file#snapshot/}" || rm -f "${work:?}/${file:?}" ;;
     esac
   done <"$work/flagged"
 fi
 
 while IFS="$(printf '\t')" read -r number path; do
-  if grep -qxF -e "diffs/$number.diff" -e "snapshot/$path" "$work/flagged"; then
+  if grep -qxF -e "diffs/$number.diff" -e "snapshot/$path" "$work/flagged" &&
+    ! marked_safe "$path"; then
     leave_out "$path"
   else
     cat "$work/diffs/$number.diff" >>"$work/diff"
@@ -303,6 +313,12 @@ case "$verdict" in
   "RESULT: PLAY ON")
     [ "$tagged" -eq 0 ] || die "PLAY ON but problems listed"
     record_review "$reviewed_head" "$reviewer" play-on "$start" || die "cannot record the review"
+    missed=""
+    while IFS= read -r path; do
+      path="${path#  }"
+      [ -z "$path" ] || ! is_test "$path" || missed="$missed${missed:+, }$path"
+    done <<<"$left_out"
+    [ -z "$missed" ] || echo "PLAY ON, but not reviewed: $missed"
     exit 0
     ;;
   "RESULT: YELLOW")

@@ -8,7 +8,7 @@ needs `python3`, no uncommitted work and checks that pass before it starts.
    shows you the plan and its commands to approve. The script refuses parts
    that share a file.
 2. **Play.** Each part gets its own worktree and branch, and an agent that runs
-   `gaf-attack` there.
+   `gaf-attack` there and is told to run your checks before it finishes.
 3. **Checks.** A script checks each agent: it finished, stayed on its branch,
    committed everything, changed only its own files, saved a note, was
    reviewed, pushed nothing and passes your checks. Its last review must not be
@@ -20,6 +20,9 @@ needs `python3`, no uncommitted work and checks that pass before it starts.
    write the code reviews it as a whole. Nothing is merged into your branch.
 5. **Report.** You get one row per agent: what failed, what it left open, and
    the branch to review.
+
+If the combined review is RED, the agent offers one more agent to fix it. That
+is a new run, started from the combined branch.
 
 ## If a run is interrupted
 
@@ -45,7 +48,8 @@ it. The others use the tool you give.
 
 - Every agent uses your plan limits and sends code to its provider. A review
   sends it to the reviewer's provider too, so for a Codex agent you are asked
-  whether its changes may go to Claude.
+  whether its changes may go to Claude. To be asked no more for a project, say
+  so in `tactical-tweaks.md`, naming it.
 - Agents cannot ask you questions while they run. They write them down and stop.
 - Claude agents may edit files and run git, `mkdir`, `date`, gaffer's rules and
   referee scripts, and the commands named in the plan, with any further

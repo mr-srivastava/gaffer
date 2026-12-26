@@ -5,8 +5,11 @@ says where the plan lives and what it holds.
 
 ## The plan
 
-The plan is the task note, `tasks/YYYY-MM-DD-name.md`. When a task needs a
-plan, write the note before the code and commit it. Keep it near one page,
+The plan is the task note, `tasks/YYYY-MM-DD-name.md`. If the project's
+`AGENTS.md` says where plans go, such as in issues, put the plan there, and ask
+before creating anything outside the repository. A squad agent still writes the
+note. When a task needs a plan, write it before the code, and commit it if it is
+a file. Keep it near one page,
 under these headings:
 
 - **Goal:** what should work, how to tell, and what is out of scope.
